@@ -538,9 +538,7 @@ function CoffeeCard({ card }: { card: SecondaryCard }) {
       <Link to={card.action?.url ?? routes.coffee} className="mt-3 flex items-center justify-between gap-3 rounded-card bg-[#FFF3E8] px-3 py-3">
         <span className="min-w-0">
           <span className="block text-sm font-semibold text-[#8A3B12]">
-            {card.text && (card.text.startsWith('Ваша пара') || card.text.startsWith('Встреча'))
-              ? card.text
-              : 'Подбор раз в неделю'}
+            {card.text ?? 'Подбор по вашей частоте'}
           </span>
           {card.caption ? <span className="mt-0.5 block text-xs text-[#A16207]">{card.caption}</span> : null}
         </span>

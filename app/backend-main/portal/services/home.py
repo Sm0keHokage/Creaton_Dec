@@ -196,8 +196,12 @@ async def secondary_cards(session: AsyncSession, user: CurrentUser, hidden: set[
         from portal.services.coffee import current
 
         state = await current(session, user)
-        # Пока ждём ответа «Встреча состоялась?», карточка показывает вопрос, а не имя пары
-        text = f"Ваша пара: {state.pair.partner.fio}" if state.pair and not state.pair.ask_met else state.hint
+        # Имя партнёра - только у активной пары. Завершённая встреча показывает подсказку:
+        # «Поблагодарите коллегу» / «Встреча не состоялась», а не имя уже прошедшей пары.
+        active_pair = state.pair is not None and state.pair.status in ("proposed", "scheduled")
+        text = (
+            f"Ваша пара: {state.pair.partner.fio}" if active_pair and not state.pair.ask_met else state.hint
+        )
         cards.append(
             SecondaryCard(
                 key="coffee",

@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 import { useAssistant } from '@/features/assistant/model.ts'
 import { useSession } from '@/features/session/model.ts'
 import { routes } from '@/shared/config/routes.ts'
@@ -48,6 +48,9 @@ export function AppLayout() {
   }
 
   if (status === 'anonymous') return <LoginPage />
+
+  // Вход живёт вне маршрутов: после него прямой адрес /login не должен показывать 404
+  if (location.pathname === '/login') return <Navigate to={routes.home} replace />
 
   return (
     <div className="min-h-dvh bg-canvas text-ink" style={{ '--dock': dock } as CSSProperties}>

@@ -152,6 +152,9 @@ async def match(
             .where(CoffeeProfile.enabled.is_(True), Employee.is_active.is_(True))
         )
     ).all()
+    # Подразделение для пары - как в признании: уровень THANKS_DEPARTMENT_LEVEL, а не конкретный отдел.
+    # Иначе коллеги из разных отделов одного департамента получат пару, но поблагодарить друг друга не смогут.
+    departments = await department_map(session)
     candidates: list[Candidate] = []
     for profile in profiles:
         if is_paused(profile, now.date()):
@@ -172,10 +175,11 @@ async def match(
             continue
         employee = await session.get(Employee, profile.employee_id)
         site = (employee.site or "").strip().casefold() if employee else ""
+        department_id = employee.department_id if employee else None
         candidates.append(
             Candidate(
                 profile.employee_id,
-                employee.department_id if employee else None,
+                departments.get(department_id, department_id) if department_id is not None else None,
                 profile.format,
                 profile.priority,
                 site or None,

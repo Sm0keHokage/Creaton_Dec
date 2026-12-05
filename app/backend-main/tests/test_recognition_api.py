@@ -301,6 +301,10 @@ async def test_coffee_flow(client, as_user):
 
     done = (await client.post(f"/api/coffee/{pair['id']}/met", json={"met": True}, headers=kuz)).json()
     assert done["status"] == "done" and done["can_thank"]
+    # Завершённая пара на главной - подсказка «Поблагодарите», а не имя уже прошедшей встречи
+    home = (await client.get("/api/home", headers=kuz)).json()
+    coffee_card = next(card for card in home["secondary"] if card["kind"] == "coffee")
+    assert coffee_card["text"] == "Встреча состоялась. Поблагодарите коллегу, если было полезно"
     assert (
         await client.post(f"/api/coffee/{pair['id']}/met", json={"met": False}, headers=kuz)
     ).status_code == 409
@@ -604,3 +608,73 @@ async def test_modules_off(client, as_user):
         settings.module_coffee = True
     home = (await client.get("/api/home", headers=headers)).json()
     assert {c["kind"] for c in home["secondary"]} >= {"recognition", "coffee"}
+
+
+async def test_coffee_match_excludes_one_department_root():
+    """Пара не составляется внутри одного департамента, даже если отделы разные.
+
+    Признание блокирует благодарность на уровне THANKS_DEPARTMENT_LEVEL (например, «Финансовая
+    дирекция»), поэтому кофе не должен сводить коллег из её разных отделов: иначе после встречи
+    кнопки «Поблагодарить коллегу» не будет.
+    """
+    from sqlalchemy import delete, select, update
+
+    from portal.db import session_factory
+    from portal.models import CoffeeProfile, Employee
+    from portal.services.coffee import match
+    from portal.services.recognition import department_map
+
+    async with session_factory()() as session:
+        # Два разных отдела одного департамента: на уровне признания это одно подразделение
+        by_root: dict[int, list[int]] = {}
+        for department_id, root_id in (await department_map(session)).items():
+            by_root.setdefault(root_id, []).append(department_id)
+        department_a, department_b = next(ids for ids in by_root.values() if len(ids) >= 2)[:2]
+
+        profiles = (await session.scalars(select(CoffeeProfile))).all()
+        enabled_before = {profile.employee_id: profile.enabled for profile in profiles}
+        await session.execute(update(CoffeeProfile).values(enabled=False))
+        first = Employee(
+            ad_login="coffeetest.fin1",
+            fio="Тестов Тест Первый",
+            position="Специалист",
+            department_id=department_a,
+            business_unit="UH",
+            site="Пермь",
+            is_active=True,
+        )
+        second = Employee(
+            ad_login="coffeetest.fin2",
+            fio="Тестов Тест Второй",
+            position="Специалист",
+            department_id=department_b,
+            business_unit="UH",
+            site="Пермь",
+            is_active=True,
+        )
+        session.add_all([first, second])
+        await session.flush()
+        session.add_all(
+            [
+                CoffeeProfile(employee_id=first.id, enabled=True, frequency="monthly", format="online"),
+                CoffeeProfile(employee_id=second.id, enabled=True, frequency="monthly", format="online"),
+            ]
+        )
+        await session.commit()
+        test_ids = (first.id, second.id)
+
+    try:
+        async with session_factory()() as session:
+            result = await match(session)
+        assert result["pairs"] == 0
+        assert result["unmatched"] == 2
+    finally:
+        async with session_factory()() as session:
+            await session.execute(delete(Employee).where(Employee.id.in_(test_ids)))
+            for employee_id, enabled in enabled_before.items():
+                await session.execute(
+                    update(CoffeeProfile)
+                    .where(CoffeeProfile.employee_id == employee_id)
+                    .values(enabled=enabled)
+                )
+            await session.commit()
