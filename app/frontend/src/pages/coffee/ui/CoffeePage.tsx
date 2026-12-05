@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Coffee } from 'lucide-react'
+import coffeeCups from '@/shared/assets/coffee-cups.png'
 import { givenName, useSession } from '@/features/session/model.ts'
 import { errorText } from '@/shared/api/client.ts'
 import {
@@ -134,8 +135,10 @@ export function CoffeePage() {
   const notesOn = me?.notification_types.find((item) => item.type === 'coffee_pair')?.enabled ?? true
   const pair = outcome?.status === 'skipped' ? outcome : current.pair
 
+  const wide = mode !== 'rules' && mode !== 'settings' && Boolean(current.pair || outcome)
+
   return (
-    <Frame>
+    <Frame wide={wide}>
       {error ? <p className="mb-4 text-sm text-danger">{error}</p> : null}
       {mode === 'rules' ? <Rules onBack={() => setMode('auto')} /> : null}
       {mode === 'settings' ? (
@@ -176,7 +179,21 @@ export function CoffeePage() {
   )
 }
 
-function Frame({ children }: { children: ReactNode }) {
+function Frame({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  if (wide) {
+    return (
+      <div className="min-h-[calc(100dvh-5rem)] bg-[radial-gradient(120%_90%_at_15%_0%,#FFF6E8_0%,#F8F7F1_42%,#E8F6EF_100%)] px-4 py-10 sm:px-6 sm:py-14">
+        <div className="mx-auto grid w-full max-w-[1160px] items-start gap-8 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)]">
+          <section className="rounded-[28px] bg-white p-6 shadow-[0_24px_70px_rgb(8_26_62/10%)] sm:p-9">{children}</section>
+          <img
+            src={coffeeCups}
+            alt=""
+            className="hidden aspect-square w-full max-w-[410px] rounded-[24px] object-cover lg:block"
+          />
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="min-h-[calc(100dvh-4rem)] bg-[radial-gradient(120%_90%_at_15%_0%,#FFF6E8_0%,#F8F7F1_42%,#E8F6EF_100%)] px-4 py-10 sm:py-14">
       <section className="mx-auto w-full max-w-[720px] rounded-[28px] bg-white p-6 shadow-[0_24px_70px_rgb(8_26_62/10%)] sm:p-9">
@@ -263,9 +280,9 @@ function Waiting({
 function Found({ pair, onOpen, onSettings }: { pair: CoffeePair; onOpen: () => void; onSettings: () => void }) {
   return (
     <>
-      <h1 className="text-3xl font-bold tracking-tight text-navy">Пара найдена</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-navy">Пара на эту неделю найдена</h1>
       <p className="mt-3 text-sm leading-relaxed text-muted">
-        Посмотрите, с кем можно встретиться, и предложите удобное время.
+        Посмотрите, с кем можно встретиться, и решите, удобно ли вам предложенное время.
       </p>
       <PartnerCard pair={pair} />
       <p className="mt-3 text-xs text-muted">
@@ -362,7 +379,7 @@ function PairView({
   return (
     <>
       <h1 className="text-3xl font-bold tracking-tight text-navy">
-        {pair.status === 'done' ? 'Встреча состоялась' : pair.meeting_at ? 'Ваша пара' : 'Пара найдена'}
+        {pair.status === 'done' ? 'Встреча состоялась' : pair.meeting_at ? 'Ваша пара на эту неделю' : 'Пара на эту неделю найдена'}
       </h1>
       <p className="mt-3 text-sm leading-relaxed text-muted">{subtitle}</p>
       <PartnerCard pair={pair} />
