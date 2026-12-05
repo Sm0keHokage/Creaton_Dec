@@ -442,7 +442,12 @@ async def press_node(session: AsyncSession, user: CurrentUser, node: BotNode) ->
     reply = BotReply(messages=[])
     if node.answer:
         reply.messages.append(
-            BotMessage(text=node.answer, source=BotSource(type="bot_node", id=node.id, title=node.title))
+            BotMessage(
+                text=node.answer,
+                source=None
+                if node.title.lower().strip(" .,!?:;—-") in MENU_TEXTS
+                else BotSource(type="bot_node", id=node.id, title=node.title),
+            )
         )
     for action in node.actions or []:
         kind = action.get("type")
