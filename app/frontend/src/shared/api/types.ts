@@ -1,0 +1,229 @@
+export type DemoPersona = {
+  ad_login: string
+  fio: string
+  title: string
+  description: string
+  department: string | null
+}
+
+export type Modules = {
+  recognition: boolean
+  coffee: boolean
+}
+
+export type Me = {
+  id: number
+  ad_login: string
+  fio: string
+  email: string | null
+  phone: string | null
+  position: string | null
+  department: { id: number; name: string; is_finance_function: boolean } | null
+  business_unit: string
+  business_unit_name: string
+  site: string | null
+  hire_date: string | null
+  tenure_days: number | null
+  is_newbie: boolean
+  is_manager: boolean
+  is_finance_function: boolean
+  roles: string[]
+  settings: {
+    hide_from_feed: boolean
+    onboarding_done: boolean
+    hidden_cards: string[]
+    notification_prefs: Record<string, boolean>
+  }
+  notification_types: { type: string; label: string; enabled: boolean }[]
+  modules: Modules
+}
+
+export type CategoryShort = { id: number; code: string; name: string }
+
+export type Category = CategoryShort & {
+  description: string | null
+  icon: string | null
+  services_count: number
+  requests_year: number
+}
+
+export type ServiceCard = {
+  id: number
+  code: string
+  name: string
+  category: CategoryShort
+  type: string
+  type_label: string
+  sla_days: number
+  sla_label: string
+  is_finance: boolean
+  external_url: string | null
+  is_favorite: boolean
+  popularity: number
+  is_top: boolean
+}
+
+export type FormField = {
+  name: string
+  label: string
+  type: string
+  required: boolean
+  options: string[] | null
+  default: unknown
+  placeholder: string | null
+  source: string | null
+  profile_key: string | null
+  value: unknown
+  hidden: boolean
+}
+
+export type ServiceDetail = ServiceCard & {
+  description: string | null
+  business_units: string[] | null
+  form: FormField[]
+  breadcrumbs: { id?: number; name?: string; code?: string }[]
+  free_form_hint: string
+}
+
+export type CategoryServices = {
+  category: Category
+  total: number
+  items: ServiceCard[]
+  breadcrumbs: { id?: number; name?: string }[]
+  free_form_hint: string
+}
+
+export type Stage = { index: number; total: number; label: string }
+
+export type TicketShort = {
+  id: number
+  number: string | null
+  title: string
+  status: string
+  status_label: string
+  stage: Stage
+  waiting_for_user: boolean
+  is_free_form: boolean
+  service_id: number | null
+  created_at: string
+  due_at: string | null
+  can_repeat: boolean
+}
+
+export type Ticket = TicketShort & {
+  service: ServiceCard | null
+  category: CategoryShort | null
+  fields: Record<string, unknown>
+  query_text: string | null
+  description: string | null
+  urgency: string
+  executor_name: string | null
+  executor_id: number | null
+  closed_at: string | null
+  updated_at: string
+  source: string
+  history: { status: string; status_label: string; comment: string | null; author: string | null; created_at: string }[]
+  attachments: { id: string; filename: string; content_type: string; size: number }[]
+  can_thank_executor?: boolean
+}
+
+export type Page<T> = { items: T[]; total: number; limit: number; offset: number }
+
+export type NotificationPage = Page<{
+  id: number
+  type: string
+  title: string
+  body: string
+  payload: { url?: string; ticket_id?: number }
+  is_read: boolean
+  created_at: string
+}> & { unread: number }
+
+export type BannerAction = {
+  label: string
+  url: string | null
+  kind: string
+  service_id: number | null
+}
+
+export type HomeBanner = {
+  key: string
+  kind: string
+  title: string
+  text: string | null
+  action: BannerAction | null
+  ticket_id: number | null
+  service_id: number | null
+}
+
+export type HomeResponse = {
+  search_hint: string
+  favorites: ServiceCard[]
+  frequent: {
+    basis: string
+    caption: string
+    items: { service: ServiceCard; count: number; last_ticket_id: number | null }[]
+  }
+  tickets: TicketShort[]
+  categories: Category[]
+  banners: HomeBanner[]
+  news: { id: number; title: string; body: string; site: string | null; url: string | null; published_at: string }[]
+  onboarding: { show: boolean; steps: { target: string; title: string; text: string }[] }
+  modules: Modules
+}
+
+export type SearchResponse = {
+  search_id: number
+  query: string
+  sort: string
+  is_empty: boolean
+  results: { service: ServiceCard; relevance: number; score: number; exact: boolean; matched_term: string | null }[]
+  clarifications: { label: string; query: string; service_id: number | null }[]
+  clarification_term: string | null
+  popular: ServiceCard[]
+  free_form: { prefill_text: string; suggested_category: CategoryShort | null } | null
+  ask_assistant: boolean
+}
+
+export type SuggestResponse = {
+  query: string
+  items: { service: ServiceCard; matched_term: string | null }[]
+  ask_assistant: boolean
+}
+
+export type BotButton = {
+  label: string
+  node_id: number | null
+  action: string | null
+  service_id: number | null
+  url: string | null
+}
+
+export type TicketDraft = {
+  service: ServiceCard
+  summary: string
+  fields: { name: string; label: string; value: unknown }[]
+  values: Record<string, unknown>
+  missing_fields: string[]
+  awaiting_field: string | null
+}
+
+export type BotReply = {
+  messages: { text: string; source: { type: string; id: number | null; title: string } | null }[]
+  buttons: BotButton[]
+  draft: TicketDraft | null
+  tickets: TicketShort[]
+  ticket: TicketShort | null
+  feedback: boolean
+  free_form_text: string | null
+}
+
+export type HistoryItem = { role: 'user' | 'bot'; text: string }
+
+export type TicketCreated = { ticket: Ticket; message: string }
+
+export type RepeatPrefill = {
+  service: ServiceDetail
+  fields: Record<string, unknown>
+  repeat_of_id: number
+}

@@ -1,0 +1,561 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { ChevronDown, ChevronRight, Coffee, Plus, Search, Sprout, Star, X } from 'lucide-react'
+import ruta from '@/shared/assets/ruta.png'
+import { errorText } from '@/shared/api/client.ts'
+import { addFavorite, home, patchSettings, removeFavorite, suggest } from '@/shared/api/portal.ts'
+import type { HomeBanner, HomeResponse, ServiceCard, SuggestResponse, TicketShort } from '@/shared/api/types.ts'
+import { routes } from '@/shared/config/routes.ts'
+import { useAssistant } from '@/features/assistant/model.ts'
+import { givenName, useSession } from '@/features/session/model.ts'
+import { CategoryGlyph } from './glyphs.tsx'
+
+const favoriteLimit = 8
+
+function activeLabel(count: number) {
+  if (count === 1) return '1 активная'
+  if (count > 1 && count < 5) return `${count} активные`
+  return `${count} активных`
+}
+
+export function HomePage() {
+  const navigate = useNavigate()
+  const me = useSession((state) => state.me)
+  const setMe = useSession((state) => state.setMe)
+  const activeTickets = useSession((state) => state.activeTickets)
+  const step = useSession((state) => state.onboardingStep)
+  const setOnboardingStep = useSession((state) => state.setOnboardingStep)
+  const setAssistantOpen = useAssistant((state) => state.setOpen)
+  const ask = useAssistant((state) => state.send)
+  const [data, setData] = useState<HomeResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [hints, setHints] = useState<SuggestResponse | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    home()
+      .then((next) => {
+        if (cancelled) return
+        setData(next)
+        const current = useSession.getState().onboardingStep
+        if (next.onboarding.show && current === null) setOnboardingStep(0)
+        if (!next.onboarding.show) setOnboardingStep(null)
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(errorText(reason))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [setOnboardingStep])
+
+  useEffect(() => {
+    const text = query.trim()
+    if (text.length < 2) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      suggest(text)
+        .then((next) => {
+          if (!cancelled) setHints(next)
+        })
+        .catch(() => {
+          if (!cancelled) setHints(null)
+        })
+    }, 180)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [query])
+
+  const suggestions = query.trim().length >= 2 ? hints : null
+  const currentStep = data?.onboarding.steps[step ?? -1]
+  const showSide = Boolean(me?.is_manager || data?.modules.recognition || data?.modules.coffee)
+
+  function openSearch(value: string) {
+    const next = value.trim()
+    navigate(next ? `${routes.search}?q=${encodeURIComponent(next)}` : routes.search)
+  }
+
+  async function dropFavorite(serviceId: number) {
+    const list = await removeFavorite(serviceId)
+    setData((current) => (current ? { ...current, favorites: list } : current))
+  }
+
+  async function pinFavorite(serviceId: number) {
+    const list = await addFavorite(serviceId)
+    setData((current) => (current ? { ...current, favorites: list } : current))
+  }
+
+  async function hideBanner(key: string) {
+    if (!me) return
+    const next = await patchSettings({ hidden_cards: [...me.settings.hidden_cards, key] })
+    setMe(next)
+    setData((current) => (current ? { ...current, banners: current.banners.filter((item) => item.key !== key) } : current))
+  }
+
+  async function finishOnboarding() {
+    const next = await patchSettings({ onboarding_done: true })
+    setMe(next)
+    setOnboardingStep(null)
+    setData((current) => (current ? { ...current, onboarding: { ...current.onboarding, show: false } } : current))
+  }
+
+  if (error) {
+    return <p className="mx-auto max-w-[1200px] px-5 py-10 text-sm text-danger">{error}</p>
+  }
+  if (!data || !me) {
+    return <p className="mx-auto max-w-[1200px] px-5 py-10 text-sm text-muted">Загружаем главную…</p>
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-5 py-5 xl:pr-[var(--dock,12rem)]">
+      <div className={showSide ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]' : ''}>
+        <Hero
+          name={givenName(me.fio)}
+          hint={data.search_hint}
+          query={query}
+          suggestions={suggestions}
+          onQuery={setQuery}
+          onSubmit={() => openSearch(query)}
+          onAsk={() => {
+            setAssistantOpen(true)
+            void ask(query)
+            setQuery('')
+          }}
+          spotlight={currentStep?.target === 'search'}
+        />
+        {showSide ? (
+          <SideColumn manager={me.is_manager} recognition={data.modules.recognition} coffee={data.modules.coffee} />
+        ) : null}
+      </div>
+
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <Favorites
+          items={data.favorites}
+          spotlight={currentStep?.target === 'favorites'}
+          onRemove={(id) => void dropFavorite(id)}
+        />
+        <Frequent data={data} />
+      </div>
+
+      <Tickets tickets={data.tickets} activeCount={activeTickets} />
+
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-bold">Каталог услуг</h2>
+          <Link to={routes.catalog} className="text-sm font-medium text-brand">
+            Весь каталог
+          </Link>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {data.categories.map((category) => (
+            <Link key={category.id} to={routes.category(String(category.id))} className="flex gap-3 rounded-panel bg-white p-4 shadow-card">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                <CategoryGlyph id={category.code} className="size-5" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium">{category.name}</span>
+                {category.description ? <span className="mt-0.5 block text-xs leading-snug text-muted">{category.description}</span> : null}
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {data.banners.map((banner) => (
+        <Banner
+          key={banner.key}
+          banner={banner}
+          onAction={() => {
+            const action = banner.action
+            if (!action) return
+            if (action.kind === 'add_favorite' && action.service_id) {
+              void pinFavorite(action.service_id).then(() => hideBanner(banner.key))
+              return
+            }
+            if (action.kind === 'onboarding') {
+              setOnboardingStep(0)
+              return
+            }
+            if (action.url?.startsWith('/')) navigate(action.url)
+            else if (banner.ticket_id) navigate(routes.ticket(String(banner.ticket_id)))
+          }}
+          onClose={() => void hideBanner(banner.key)}
+        />
+      ))}
+
+      <News items={data.news} site={me.site} />
+
+      {currentStep && step !== null ? (
+        <Onboarding
+          step={step}
+          total={data.onboarding.steps.length}
+          title={currentStep.title}
+          text={currentStep.text}
+          target={currentStep.target}
+          onSkip={() => void finishOnboarding()}
+          onNext={() => {
+            if (step >= data.onboarding.steps.length - 1) void finishOnboarding()
+            else setOnboardingStep(step + 1)
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function Hero({
+  name,
+  hint,
+  query,
+  suggestions,
+  onQuery,
+  onSubmit,
+  onAsk,
+  spotlight,
+}: {
+  name: string
+  hint: string
+  query: string
+  suggestions: SuggestResponse | null
+  onQuery: (value: string) => void
+  onSubmit: () => void
+  onAsk: () => void
+  spotlight: boolean
+}) {
+  return (
+    <section className={['rounded-hero bg-hero px-6 py-6 text-white xl:px-8 xl:py-7', spotlight ? 'relative z-50' : ''].join(' ')}>
+      <h1 className="text-[28px] font-bold tracking-tight xl:text-[34px]">Чем помочь, {name}?</h1>
+      <form
+        role="search"
+        className="mt-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          onSubmit()
+        }}
+      >
+        <label className="relative block">
+          <span className="sr-only">Поиск услуг</span>
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <input
+            value={query}
+            onChange={(event) => onQuery(event.target.value)}
+            placeholder={hint}
+            className="h-12 w-full rounded-control bg-white pr-28 pl-11 text-sm text-ink outline-none placeholder:text-muted"
+          />
+          <button type="submit" className="absolute top-1/2 right-1.5 h-9 -translate-y-1/2 rounded-[10px] bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
+            Найти
+          </button>
+        </label>
+      </form>
+      {suggestions && (suggestions.items.length > 0 || suggestions.ask_assistant) ? (
+        <ul className="mt-2 overflow-hidden rounded-control bg-white text-ink shadow-card">
+          {suggestions.items.map((item) => (
+            <li key={item.service.id}>
+              <Link to={routes.service(String(item.service.id))} className="block px-4 py-2.5 text-sm hover:bg-canvas">
+                {item.service.name}
+              </Link>
+            </li>
+          ))}
+          {suggestions.ask_assistant ? (
+            <li>
+              <button type="button" onClick={onAsk} className="block w-full px-4 py-2.5 text-left text-sm text-assistant hover:bg-[#F4F7FF]">
+                Спросить помощника
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+    </section>
+  )
+}
+
+function SideColumn({ manager, recognition, coffee }: { manager: boolean; recognition: boolean; coffee: boolean }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {manager ? (
+        <section className="rounded-panel bg-white p-4 shadow-card">
+          <div className="text-sm font-medium">Команда</div>
+          <p className="mt-1 text-xs leading-snug text-muted">Заявки и признание сотрудников, которыми вы руководите.</p>
+          <Link to={routes.team} className="mt-3 flex h-10 items-center justify-center rounded-control border border-line text-sm font-medium hover:bg-canvas">
+            Открыть дашборд
+          </Link>
+        </section>
+      ) : null}
+      {recognition ? (
+        <FoldCard title="Признание" text="Благодарности коллег и гранулы" icon={<Sprout className="size-4 text-brand" aria-hidden="true" />}>
+          <Link to={routes.thanks} className="text-sm font-medium text-brand">
+            Открыть программу
+          </Link>
+        </FoldCard>
+      ) : null}
+      {coffee ? (
+        <FoldCard title="Кофе с коллегой" text="Знакомства с коллегами из других подразделений" icon={<Coffee className="size-4 text-[#C2410C]" aria-hidden="true" />}>
+          <Link to={routes.coffee} className="text-sm font-medium text-brand">
+            Настроить участие
+          </Link>
+        </FoldCard>
+      ) : null}
+    </div>
+  )
+}
+
+function FoldCard({ title, text, icon, children }: { title: string; text: string; icon: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <section className="rounded-panel bg-white p-4 shadow-card">
+      <button type="button" className="flex w-full items-start gap-3 text-left" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft">{icon}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">{title}</span>
+          <span className="mt-0.5 block text-xs leading-snug text-muted">{text}</span>
+        </span>
+        <ChevronDown className={['size-4 shrink-0 text-muted transition', open ? 'rotate-180' : ''].join(' ')} aria-hidden="true" />
+      </button>
+      {open ? <div className="mt-3 pl-12">{children}</div> : null}
+    </section>
+  )
+}
+
+function Favorites({ items, spotlight, onRemove }: { items: ServiceCard[]; spotlight: boolean; onRemove: (serviceId: number) => void }) {
+  return (
+    <section className={['rounded-panel bg-white p-4 shadow-card xl:p-5', spotlight ? 'relative z-50' : ''].join(' ')}>
+      <h2 className="mb-4 text-base font-bold">
+        Избранное <span className="font-normal text-muted">{items.length} из {favoriteLimit}</span>
+      </h2>
+      {items.length === 0 ? (
+        <div className="flex gap-4">
+          <Link to={routes.catalog} className="flex h-[108px] w-[108px] shrink-0 flex-col items-center justify-center gap-1 rounded-card border border-dashed border-[#C5D2CD] text-sm text-muted">
+            <Plus className="size-4" aria-hidden="true" />
+            Добавить
+          </Link>
+          <p className="self-center text-sm leading-relaxed text-muted">Нажмите на звезду у любой услуги в поиске или каталоге — она появится здесь.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {items.map((service) => (
+            <Link key={service.id} to={routes.service(String(service.id))} className="relative flex min-h-[108px] flex-col rounded-card border border-[#E6EEEb] p-3 hover:border-brand/40">
+              <button
+                type="button"
+                aria-label={`Убрать «${service.name}» из избранного`}
+                className="absolute top-2 right-2 grid size-7 place-items-center text-star"
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  onRemove(service.id)
+                }}
+              >
+                <Star className="size-4 fill-star" aria-hidden="true" />
+              </button>
+              <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand">
+                <CategoryGlyph id={service.category.code} className="size-4" />
+              </span>
+              <span className="mt-3 text-sm leading-tight font-medium">{service.name}</span>
+            </Link>
+          ))}
+          {items.length < favoriteLimit ? (
+            <Link to={routes.catalog} className="flex min-h-[108px] flex-col items-center justify-center gap-1 rounded-card border border-dashed border-[#C5D2CD] text-sm text-muted">
+              <Plus className="size-4" aria-hidden="true" />
+              Добавить
+            </Link>
+          ) : null}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Frequent({ data }: { data: HomeResponse }) {
+  return (
+    <section className="rounded-panel bg-white p-4 shadow-card xl:p-5">
+      <h2 className="text-base font-bold">{data.frequent.caption}</h2>
+      <ul className="mt-2">
+        {data.frequent.items.map((item) => (
+          <li key={item.service.id} className="flex items-center gap-3 border-b border-line/80 py-3 last:border-b-0">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+              <CategoryGlyph id={item.service.category.code} className="size-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">{item.service.name}</span>
+              <span className="block text-xs text-muted">{item.count > 0 ? `${item.count} за год` : item.service.sla_label}</span>
+            </span>
+            <Link
+              to={item.last_ticket_id ? `${routes.newTicket(String(item.service.id))}?repeat=${item.last_ticket_id}` : routes.newTicket(String(item.service.id))}
+              className="shrink-0 text-sm font-medium text-brand"
+            >
+              {item.last_ticket_id ? 'Повторить' : 'Подать'}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function Tickets({ tickets, activeCount }: { tickets: TicketShort[]; activeCount: number }) {
+  return (
+    <section className="rounded-panel bg-white p-4 shadow-card xl:p-5">
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <h2 className="text-base font-bold">
+          Мои заявки {activeCount > 0 ? <span className="font-normal text-muted">{activeLabel(activeCount)}</span> : null}
+        </h2>
+        <Link to={routes.tickets} className="text-sm font-medium text-brand">
+          Все заявки
+        </Link>
+      </div>
+      {tickets.length === 0 ? (
+        <div className="flex flex-col items-start justify-between gap-3 py-6 sm:flex-row sm:items-center">
+          <p className="max-w-xl text-sm text-muted">У вас пока нет заявок. Когда оформите первую, здесь будет видно этап и следующий шаг.</p>
+          <Link to={routes.catalog} className="inline-flex h-10 items-center rounded-control border border-line px-4 text-sm font-medium hover:bg-canvas">
+            Открыть каталог
+          </Link>
+        </div>
+      ) : (
+        <ul>
+          {tickets.map((ticket) => (
+            <li
+              key={ticket.id}
+              className={[
+                'grid gap-3 border-b border-line/80 py-3 last:border-b-0 xl:grid-cols-[minmax(0,1.3fr)_auto_auto] xl:items-center',
+                ticket.waiting_for_user ? '-mx-2 rounded-card bg-waiting px-2' : '',
+              ].join(' ')}
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-medium">{ticket.title}</div>
+                <div className="mt-0.5 text-xs text-muted">№ {ticket.number ?? ticket.id}</div>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="flex gap-1" aria-hidden="true">
+                  {Array.from({ length: ticket.stage.total }, (_, index) => (
+                    <span key={index} className={['h-1.5 w-5 rounded-full', index < ticket.stage.index ? 'bg-brand' : 'bg-line'].join(' ')} />
+                  ))}
+                </div>
+                <span className="text-xs whitespace-nowrap text-muted">{ticket.stage.label}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 xl:justify-end">
+                <span className={['text-xs font-medium', ticket.waiting_for_user ? 'text-[#C2410C]' : 'text-brand'].join(' ')}>{ticket.status_label}</span>
+                {ticket.waiting_for_user ? (
+                  <Link to={routes.ticket(String(ticket.id))} className="inline-flex h-9 items-center rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
+                    Ответить
+                  </Link>
+                ) : null}
+                {ticket.can_repeat && ticket.service_id ? (
+                  <Link to={`${routes.newTicket(String(ticket.service_id))}?repeat=${ticket.id}`} className="inline-flex h-9 items-center rounded-control border border-line px-3 text-sm font-medium hover:bg-canvas">
+                    Повторить
+                  </Link>
+                ) : null}
+                {!ticket.waiting_for_user && !ticket.can_repeat ? (
+                  <Link to={routes.ticket(String(ticket.id))} aria-label={`Открыть заявку ${ticket.number ?? ticket.id}`} className="grid size-9 place-items-center rounded-full hover:bg-canvas">
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  </Link>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function Banner({ banner, onAction, onClose }: { banner: HomeBanner; onAction: () => void; onClose: () => void }) {
+  return (
+    <section className="flex items-center gap-4 rounded-panel bg-[#E7F6F1] px-4 py-4 xl:px-5">
+      {banner.kind === 'howto' ? (
+        <img src={ruta} alt="" className="size-12 shrink-0 object-contain" />
+      ) : (
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-brand">
+          <Star className="size-5 fill-brand" aria-hidden="true" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-base font-bold">{banner.title}</p>
+        {banner.text ? <p className="mt-0.5 text-sm text-muted">{banner.text}</p> : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {banner.action ? (
+          <button type="button" onClick={onAction} className="inline-flex h-10 items-center rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
+            {banner.action.label}
+          </button>
+        ) : null}
+        <button type="button" aria-label="Скрыть подсказку" onClick={onClose} className="grid size-9 place-items-center rounded-full text-muted hover:bg-white">
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function News({ items, site }: { items: HomeResponse['news']; site: string | null }) {
+  return (
+    <section id="news">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-bold">
+          Новости <span className="text-sm font-normal text-muted">{site ?? 'Все площадки'}</span>
+        </h2>
+        <a href="#news" className="text-sm font-medium text-brand">
+          Все новости
+        </a>
+      </div>
+      <div className="grid gap-3 xl:grid-cols-3">
+        {items.map((item) => (
+          <article key={item.id} className="rounded-panel bg-white p-4 shadow-card">
+            <p className="text-xs text-muted">
+              <span className="rounded-full bg-canvas px-2 py-1">{item.site ?? 'Все площадки'}</span>
+              <span className="ml-2">{new Date(item.published_at).toLocaleDateString('ru-RU')}</span>
+            </p>
+            <h3 className="mt-3 text-sm leading-snug font-medium">{item.title}</h3>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function Onboarding({
+  step,
+  total,
+  title,
+  text,
+  target,
+  onSkip,
+  onNext,
+}: {
+  step: number
+  total: number
+  title: string
+  text: string
+  target: string
+  onSkip: () => void
+  onNext: () => void
+}) {
+  const place =
+    target === 'favorites'
+      ? 'top-[430px] left-[max(1.25rem,calc(50%-580px))]'
+      : target === 'assistant'
+        ? 'top-[4.5rem] right-[max(1.25rem,calc(50%-580px))]'
+        : 'top-[250px] left-[max(1.25rem,calc(50%-580px))]'
+
+  return (
+    <>
+      <div className="fixed inset-0 z-40 bg-[#1A2420]/45" />
+      <div className={['fixed z-50 w-[320px] rounded-panel bg-white p-5 shadow-card', place].join(' ')}>
+        <p className="text-xs font-medium text-muted">
+          {step + 1} из {total}
+        </p>
+        <h2 className="mt-1 text-base font-bold">{title}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">{text}</p>
+        <div className="mt-4 flex items-center justify-between">
+          <button type="button" onClick={onSkip} className="text-sm font-medium text-brand">
+            Пропустить
+          </button>
+          <button type="button" onClick={onNext} className="h-9 rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
+            {step >= total - 1 ? 'Готово' : 'Дальше'}
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}

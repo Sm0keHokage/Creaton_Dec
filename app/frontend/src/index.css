@@ -1,3 +1,90 @@
-:root {
+@import "tailwindcss";
 
+@font-face {
+  font-family: "URLCHM Unity Sans";
+  src: url("./shared/assets/fonts/URLCHM-Unity-Sans-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "URLCHM Unity Sans";
+  src: url("./shared/assets/fonts/URLCHM-Unity-Sans-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "URLCHM Unity Sans";
+  src: url("./shared/assets/fonts/URLCHM-Unity-Sans-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "URLCHM Unity Sans", Arial, sans-serif;
+
+  /* Ural Green #00945D is the brand swatch. White text on it fails WCAG AA, so actions use #027C57. */
+  --color-ural: #00945d;
+  --color-brand: #027c57;
+  --color-brand-hover: #026448;
+  --color-hero: #064f3c;
+  --color-navy: #081a3e;
+  --color-gray: #adacaf;
+
+  --color-canvas: #f5f6f8;
+  --color-ink: #1a2420;
+  --color-muted: #5c6b66;
+  --color-line: #e1e8e5;
+  --color-brand-soft: #e7f4ef;
+
+  --color-assistant: #2450c8;
+  --color-assistant-dark: #1231a3;
+  --color-alert: #f3722b;
+  --color-danger: #c5363a;
+  --color-warning: #b86e00;
+
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-panel: 20px;
+  --radius-hero: 28px;
+
+  --color-star: #f5a524;
+  --color-waiting: #fff4ec;
+
+  --shadow-card: 0 8px 24px rgb(8 26 62 / 6%);
+}
+
+html {
+  color-scheme: light;
+  font-family: "URLCHM Unity Sans", Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: inherit;
+  font-weight: 400;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #cde8dc;
 }
