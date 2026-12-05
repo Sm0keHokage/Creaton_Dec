@@ -154,30 +154,33 @@ async def secondary_cards(session: AsyncSession, user: CurrentUser, hidden: set[
     if settings.module_recognition:
         from portal.services.leaders import team_thanks_count
 
-        year = utcnow().year
-        received = (
-            await session.scalar(
-                select(func.count())
-                .select_from(Thanks)
-                .where(
-                    Thanks.recipient_id == user.id,
-                    Thanks.status == "released",
-                    extract("year", Thanks.created_at) == year,
+        # Карточку признания, как и кофе, можно скрыть; дашборд руководителя остаётся
+        if "recognition" not in hidden:
+            year = utcnow().year
+            received = (
+                await session.scalar(
+                    select(func.count())
+                    .select_from(Thanks)
+                    .where(
+                        Thanks.recipient_id == user.id,
+                        Thanks.status == "released",
+                        extract("year", Thanks.released_at) == year,
+                    )
+                )
+                or 0
+            )
+            cards.append(
+                SecondaryCard(
+                    key="recognition",
+                    kind="recognition",
+                    title="Благодарности",
+                    text="Коллега помог с задачей? Отметьте его вклад.",
+                    count=int(received),
+                    caption=f"в {year} году",
+                    hideable=True,
+                    action=BannerAction(label="Поблагодарить", url="/thanks/new"),
                 )
             )
-            or 0
-        )
-        cards.append(
-            SecondaryCard(
-                key="recognition",
-                kind="recognition",
-                title="Благодарности",
-                text="Коллега помог с задачей? Отметьте его вклад.",
-                count=int(received),
-                caption=f"в {year} году",
-                action=BannerAction(label="Поблагодарить", url="/thanks/new"),
-            )
-        )
         if user.is_manager:
             count = await team_thanks_count(session, user)
             if count > 0:

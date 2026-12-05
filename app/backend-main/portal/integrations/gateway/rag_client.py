@@ -254,8 +254,11 @@ class GatewayRagClient(StubRagClient):
                     answer=answer.get("answer") or article.text,
                     source={"type": "bot_node", "id": article.id, "title": article.title},
                 )
-            # ИИ-8: ответ только по базе знаний - текст модели без статьи не показываем
-            return AssistResult(kind="not_found")
+            # ИИ-8: ответ только по базе знаний - текст модели без статьи не показываем.
+            # Но если модель при этом назвала услугу, это просьба в форме вопроса
+            # («почему не проводится документ?»): оформляем её как заявку, а не уходим в тупик
+            if answer["service_id"] == FREE_FORM_ID:
+                return AssistResult(kind="not_found")
 
         if answer["service_id"] == FREE_FORM_ID:
             category = self.index.docs[hits[0].service_id].category_id if hits else None

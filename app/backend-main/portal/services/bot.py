@@ -61,6 +61,8 @@ GREETING_RE = re.compile(
     r"^(привет|здравствуйте|добрый день|добрый вечер|хай|hello)[\s!,.-]+",
     re.IGNORECASE,
 )
+# Сколько близких услуг показать, когда Помощник не выбрал одну
+SUGGESTED_SERVICES = 3
 # Короткие реплики не ищем по каталогу: иначе «привет» получает «не нашёл услугу»
 GREETINGS = {
     "привет",
@@ -551,15 +553,25 @@ async def message(
         reply.messages.append(BotMessage(text=result.question))
     elif result.kind == "not_found" and result.meta.get("intent") == "question":
         # ИИ-8: вопрос, ответа на который нет в базе знаний - говорим об этом и зовём оператора
-        reply.messages.append(
-            BotMessage(text="В базе знаний нет ответа на этот вопрос. Могу позвать оператора 1-й линии.")
-        )
+        reply.messages.append(BotMessage(text="В базе знаний нет готового ответа на этот вопрос."))
     else:
-        reply.messages.append(
-            BotMessage(
-                text="Не нашёл подходящую услугу. Могу оформить заявку своими словами или позвать оператора."
-            )
+        reply.messages.append(BotMessage(text="Не нашёл точно подходящую услугу."))
+    # Не тупик: поиск уже нашёл близкие услуги - показываем до трёх кнопками
+    suggested = 0
+    for item in result.candidates or []:
+        if suggested == SUGGESTED_SERVICES:
+            break
+        service = await session.get(Service, item["service_id"])
+        if _available(service, user):
+            reply.buttons.append(BotButton(label=service.name, service_id=service.id))
+            suggested += 1
+    reply.messages.append(
+        BotMessage(
+            text="Возможно, подойдёт одна из услуг ниже. Или оформите заявку своими словами."
+            if suggested
+            else "Могу оформить заявку своими словами или позвать оператора."
         )
+    )
     if result.suggested_category_id:
         category = await session.get(Category, result.suggested_category_id)
         if category is not None:

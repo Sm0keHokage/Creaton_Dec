@@ -2,7 +2,7 @@
 
 import logging
 import random
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -492,6 +492,13 @@ async def _own_pair(
     return pair
 
 
+def local_time(moment: datetime) -> str:
+    """Время для уведомления по часовому поясу площадок (Пермь, Березники - UTC+5), а не в UTC."""
+    hours = get_settings().display_utc_offset_hours
+    local = moment.astimezone(timezone(timedelta(hours=hours)))
+    return f"{local:%d.%m %H:%M} (UTC{hours:+d})"
+
+
 async def propose_time(
     session: AsyncSession, user: CurrentUser, pair_id: int, meeting_at: datetime
 ) -> CoffeePair:
@@ -511,7 +518,7 @@ async def propose_time(
         pair.partner_of(user.id),
         "coffee_pair",
         "Коллега предложил время кофе-встречи",
-        f"{user.employee.fio}: {meeting_at:%d.%m %H:%M} (UTC)",
+        f"{user.employee.fio}: {local_time(meeting_at)}",
         url="/coffee",
         payload={"pair_id": pair.id},
     )

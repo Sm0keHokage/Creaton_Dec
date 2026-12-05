@@ -257,6 +257,14 @@ async def test_question_without_article_is_not_found():
     assert result.kind == "not_found" and result.answer is None and result.meta["intent"] == "question"
 
 
+async def test_question_with_service_is_a_request():
+    """Просьба в форме вопроса: модель назвала услугу - оформляем заявку, а не «нет ответа в базе»."""
+    ids, client, _ = client_for(lambda body: answer(intent="question", service_id=str(ids["broken_printer"])))
+    result = await client.assist(AssistRequest("почему не печатает принтер?", [], PROFILE))
+    assert result.kind in ("service", "clarify") and result.service_id == ids["broken_printer"]
+    assert result.candidates
+
+
 async def test_gateway_error_is_raised():
     ids, index, candidates, kb = catalog()
 

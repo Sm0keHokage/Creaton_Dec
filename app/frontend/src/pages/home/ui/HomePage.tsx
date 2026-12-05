@@ -217,6 +217,13 @@ export function HomePage() {
     setData((current) => (current ? { ...current, banners: current.banners.filter((item) => item.key !== key) } : current))
   }
 
+  async function hideCard(key: string) {
+    if (!me) return
+    const next = await patchSettings({ hidden_cards: [...me.settings.hidden_cards, key] })
+    setMe(next)
+    setData((current) => (current ? { ...current, secondary: (current.secondary ?? []).filter((item) => item.key !== key) } : current))
+  }
+
   async function finishOnboarding() {
     const next = await patchSettings({ onboarding_done: true })
     setMe(next)
@@ -299,7 +306,7 @@ export function HomePage() {
           </div>
         </div>
 
-        {showSide ? <SideColumn cards={data.secondary ?? []} news={data.news} site={me.site} /> : null}
+        {showSide ? <SideColumn cards={data.secondary ?? []} news={data.news} site={me.site} onHide={hideCard} /> : null}
       </div>
 
       {currentStep && step !== null ? (
@@ -474,14 +481,24 @@ function Hero({
   )
 }
 
-function SideColumn({ cards, news, site }: { cards: SecondaryCard[]; news: HomeResponse['news']; site: string | null }) {
+function SideColumn({
+  cards,
+  news,
+  site,
+  onHide,
+}: {
+  cards: SecondaryCard[]
+  news: HomeResponse['news']
+  site: string | null
+  onHide: (key: string) => void
+}) {
   const order: Record<string, number> = { team: 0, recognition: 1, coffee: 2 }
   const sorted = [...cards].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9))
   return (
     <div className="flex flex-col gap-5">
       {sorted.map((card) => {
-        if (card.kind === 'recognition') return <RecognitionCard key={card.key} card={card} />
-        if (card.kind === 'coffee') return <CoffeeCard key={card.key} card={card} />
+        if (card.kind === 'recognition') return <RecognitionCard key={card.key} card={card} onHide={onHide} />
+        if (card.kind === 'coffee') return <CoffeeCard key={card.key} card={card} onHide={onHide} />
         if (card.kind === 'team') return <TeamCard key={card.key} card={card} />
         return <FoldCard key={card.key} title={card.title} text={card.text ?? ''} icon={<Heart className="size-4 text-brand" />} />
       })}
@@ -490,7 +507,17 @@ function SideColumn({ cards, news, site }: { cards: SecondaryCard[]; news: HomeR
   )
 }
 
-function CardHeader({ icon, title, tone = 'brand' }: { icon: ReactNode; title: string; tone?: 'brand' | 'orange' | 'blue' }) {
+function CardHeader({
+  icon,
+  title,
+  tone = 'brand',
+  onHide,
+}: {
+  icon: ReactNode
+  title: string
+  tone?: 'brand' | 'orange' | 'blue'
+  onHide?: () => void
+}) {
   const tones = {
     brand: 'bg-brand-soft text-brand',
     orange: 'bg-[#FFF3E8] text-[#C2410C]',
@@ -500,15 +527,26 @@ function CardHeader({ icon, title, tone = 'brand' }: { icon: ReactNode; title: s
     <div className="flex items-center gap-3">
       <span className={['grid size-9 place-items-center rounded-full', tones[tone]].join(' ')}>{icon}</span>
       <h2 className="text-[18px] font-bold">{title}</h2>
+      {onHide ? (
+        <button
+          type="button"
+          onClick={onHide}
+          className="ml-auto grid size-8 place-items-center rounded-full text-muted hover:bg-canvas hover:text-ink"
+          aria-label={`Скрыть блок «${title}» с главной`}
+          title="Скрыть с главной"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   )
 }
 
-function RecognitionCard({ card }: { card: SecondaryCard }) {
+function RecognitionCard({ card, onHide }: { card: SecondaryCard; onHide: (key: string) => void }) {
   const count = card.count ?? 0
   return (
     <section className="rounded-panel bg-white p-4 shadow-card">
-      <CardHeader icon={<Heart className="size-4" />} title={card.title} />
+      <CardHeader icon={<Heart className="size-4" />} title={card.title} onHide={card.hideable ? () => onHide(card.key) : undefined} />
       <Link to={routes.thanks} className="mt-3 flex items-center justify-between gap-3 rounded-card bg-brand-soft px-3 py-3">
         <span>
           <span className="block text-sm font-semibold text-brand">
@@ -531,10 +569,15 @@ function RecognitionCard({ card }: { card: SecondaryCard }) {
   )
 }
 
-function CoffeeCard({ card }: { card: SecondaryCard }) {
+function CoffeeCard({ card, onHide }: { card: SecondaryCard; onHide: (key: string) => void }) {
   return (
     <section className="rounded-panel bg-white p-4 shadow-card">
-      <CardHeader icon={<Coffee className="size-4" />} title={card.title} tone="orange" />
+      <CardHeader
+        icon={<Coffee className="size-4" />}
+        title={card.title}
+        tone="orange"
+        onHide={card.hideable ? () => onHide(card.key) : undefined}
+      />
       <Link to={card.action?.url ?? routes.coffee} className="mt-3 flex items-center justify-between gap-3 rounded-card bg-[#FFF3E8] px-3 py-3">
         <span className="min-w-0">
           <span className="block text-sm font-semibold text-[#8A3B12]">

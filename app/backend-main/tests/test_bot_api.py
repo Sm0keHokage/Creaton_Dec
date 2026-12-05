@@ -201,6 +201,25 @@ async def test_bot_free_form_keeps_assistant_category(client, as_user, monkeypat
     assert fallback.status_code == 200, fallback.text
 
 
+async def test_bot_not_found_offers_close_services(client, as_user, monkeypatch):
+    """Нет ответа и нет выбранной услуги - не тупик: до 3 близких услуг кнопками, чужая БЕ скрыта."""
+    printer, vm, uuo = (
+        await _service("broken_printer"),
+        await _service("tech_vm"),
+        await _service("fin_robots_uuo"),
+    )
+    candidates = [{"service_id": s.id, "relevance": 0.6} for s in (uuo, printer, vm)]
+    _assist_returns(
+        monkeypatch,
+        AssistResult(kind="not_found", candidates=candidates, meta={"intent": "question"}),
+    )
+    reply = await _say(client, await as_user("belova.o"), "почему не проводится документ")
+    offered = [b["service_id"] for b in reply["buttons"] if b["service_id"]]
+    assert offered == [printer.id, vm.id]
+    assert "free_form" in _actions(reply) and "operator" in _actions(reply)
+    assert reply["messages"][0]["text"].startswith("В базе знаний нет готового ответа")
+
+
 async def test_bot_clarify_without_service(client, as_user, monkeypatch):
     _assist_returns(monkeypatch, AssistResult(kind="clarify", question="Автомобиль или виртуальная машина?"))
     reply = await _say(client, await as_user("fedorov.v"), "машина")

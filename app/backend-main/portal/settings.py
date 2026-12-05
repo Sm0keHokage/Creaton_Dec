@@ -126,6 +126,8 @@ class Settings(BaseSettings):
     # Модули версий 2 и 3: при выключенном модуле его API отвечает 404, главная работает без него
     module_recognition: bool = True
     module_coffee: bool = True
+    # Часовой пояс времени в уведомлениях: площадки Уралхима в Перми и Березниках - UTC+5
+    display_utc_offset_hours: int = 5
 
     # Признание: значения регламента HR - допущения до его утверждения
     grains_per_thanks: int = 10

@@ -370,7 +370,8 @@ async def test_coffee_flow(client, as_user):
     assert moved.json()["status"] == "scheduled"
     assert datetime.fromisoformat(moved.json()["meeting_at"]) == meeting
     notes = (await client.get("/api/notifications", headers=partner)).json()["items"]
-    assert any(f"{meeting:%d.%m %H:%M} (UTC)" in (n["body"] or "") for n in notes)
+    # Время в уведомлении - по часовому поясу площадок (UTC+5), а не в UTC
+    assert any(f"{perm_time:%d.%m %H:%M} (UTC+5)" in (n["body"] or "") for n in notes)
     seen = (await client.get("/api/coffee/current", headers=partner)).json()["pair"]
     assert seen["meeting_at"] and not seen["proposed_by_me"] and seen["ask_met"]
 
