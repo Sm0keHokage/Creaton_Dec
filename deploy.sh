@@ -29,6 +29,7 @@ AI_GATEWAY_PROVIDER=local_rag
 GATEWAY_DB_PASSWORD=$(secret 24)
 GATEWAY_ADMIN_PASSWORD=$(secret 12)
 GATEWAY_ADMIN_SECRET_TOKEN=$(secret)
+# Адрес Ollama; пусто - Ollama на этом сервере (host.docker.internal:11434)
 LOCAL_RAG_BASE_URL=
 EOF
   echo "created $ROOT/.env (пароль админки шлюза - GATEWAY_ADMIN_PASSWORD в этом файле)"

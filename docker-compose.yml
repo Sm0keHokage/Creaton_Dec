@@ -139,7 +139,9 @@ services:
       ADMIN_SECRET_TOKEN: ${GATEWAY_ADMIN_SECRET_TOKEN:-change-me-token}
       # production требует secure-cookie; админка открывается через SSH-туннель на localhost
       ADMIN_COOKIE_SECURE: ${GATEWAY_ADMIN_COOKIE_SECURE:-true}
-      LOCAL_RAG_BASE_URL: ${LOCAL_RAG_BASE_URL:-}
+      # Шлюз не стартует без провайдера: по умолчанию - Ollama на хосте. Пока её нет, запросы
+      # к модели сразу получают отказ соединения, и Помощник отвечает без модели
+      LOCAL_RAG_BASE_URL: ${LOCAL_RAG_BASE_URL:-http://host.docker.internal:11434/v1}
       LOCAL_RAG_API_KEY: ${LOCAL_RAG_API_KEY:-}
       LOCAL_RAG_DEFAULT_MODEL: ${LOCAL_RAG_DEFAULT_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
       LOCAL_RAG_TIMEOUT_SECONDS: ${LOCAL_RAG_TIMEOUT_SECONDS:-30}

@@ -109,7 +109,7 @@ jobs:
       - run: npm run build
 
   compose:
-    name: Docker images (compose build)
+    name: Docker images (build and start)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -121,3 +121,31 @@ jobs:
           docker compose --profile proxy config --quiet
       - name: Build images
         run: docker compose build
+      # Стенд поднимается так же, как на сервере: сервис, который не стартует, роняет проверку до деплоя
+      - name: Start stack
+        run: docker compose up -d
+      - name: Smoke check
+        run: |
+          wait_for() {
+            for _ in $(seq 1 90); do curl -fsS -o /dev/null "$2" && { echo "$1 is up"; return 0; }; sleep 2; done
+            echo "$1 did not answer on $2"; return 1
+          }
+          wait_for backend http://127.0.0.1:8000/health
+          wait_for ai-gateway http://127.0.0.1:8100/docs
+          wait_for frontend http://127.0.0.1:8080/healthz
+          curl -fsS http://127.0.0.1:8000/health/ready; echo
+          # Промпт Помощника залит в шлюз
+          for _ in $(seq 1 30); do
+            state=$(docker compose ps -a --format '{{.State}} {{.ExitCode}}' gateway-prompt)
+            [ "$state" = "exited 0" ] && { echo "gateway-prompt done"; exit 0; }
+            sleep 2
+          done
+          echo "gateway-prompt: $state"; exit 1
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 80
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
