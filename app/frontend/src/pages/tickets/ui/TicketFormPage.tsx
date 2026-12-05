@@ -50,8 +50,11 @@ function ServiceForm() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-5">
-      <h1 className="text-2xl font-bold">{detail.name}</h1>
-      {detail.description ? <p className="text-sm text-muted">{detail.description}</p> : null}
+      <section className="rounded-hero bg-hero px-6 py-6 text-white">
+        <p className="text-[11px] font-medium tracking-[0.08em] text-[#8FC7B4] uppercase">Заявка в поддержку</p>
+        <h1 className="mt-2 text-2xl font-bold tracking-tight">{detail.name}</h1>
+        {detail.description ? <p className="mt-2 max-w-2xl text-sm text-white/75">{detail.description}</p> : null}
+      </section>
       <RequestForm detail={detail} prefill={prefill ?? chatFields} repeatOfId={repeatOfId} searchId={searchId ? Number(searchId) : undefined} />
     </div>
   )
@@ -131,7 +134,13 @@ function FreeForm() {
           <Link to={prefilled ? `${routes.search}?q=${encodeURIComponent(prefilled)}` : routes.search} className="hover:text-ink">Поиск</Link>
           <span> / Заявка своими словами</span>
         </p>
-        <h1 className="mt-3 text-2xl font-bold">Заявка своими словами</h1>
+        <section className="mt-3 rounded-hero bg-hero px-6 py-6 text-white">
+          <p className="text-[11px] font-medium tracking-[0.08em] text-[#8FC7B4] uppercase">Первая линия поддержки</p>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight">Заявка своими словами</h1>
+          <p className="mt-2 max-w-2xl text-sm text-white/75">
+            Опишите задачу — заявка уйдёт на первую линию, её направят нужной службе.
+          </p>
+        </section>
         <div className="mt-4 rounded-panel bg-white p-5 shadow-card">
           {prefilled ? (
             <p className="mb-4 flex items-start gap-2 rounded-card bg-brand-soft px-3 py-2 text-sm text-brand">

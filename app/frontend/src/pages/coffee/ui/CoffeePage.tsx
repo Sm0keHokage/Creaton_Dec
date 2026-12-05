@@ -178,8 +178,10 @@ export function CoffeePage() {
 
 function Frame({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-[680px] px-4 py-8">
-      <section className="rounded-panel bg-white p-6 shadow-card sm:p-8">{children}</section>
+    <div className="min-h-[calc(100dvh-4rem)] bg-[radial-gradient(120%_90%_at_15%_0%,#FFF6E8_0%,#F8F7F1_42%,#E8F6EF_100%)] px-4 py-10 sm:py-14">
+      <section className="mx-auto w-full max-w-[720px] rounded-[28px] bg-white p-6 shadow-[0_24px_70px_rgb(8_26_62/10%)] sm:p-9">
+        {children}
+      </section>
     </div>
   )
 }
@@ -266,6 +268,9 @@ function Found({ pair, onOpen, onSettings }: { pair: CoffeePair; onOpen: () => v
         Посмотрите, с кем можно встретиться, и предложите удобное время.
       </p>
       <PartnerCard pair={pair} />
+      <p className="mt-3 text-xs text-muted">
+        Пара — из другого подразделения. Участие и видимость можно изменить в настройках.
+      </p>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <button type="button" className={primaryButton} onClick={onOpen}>
           Посмотреть пару

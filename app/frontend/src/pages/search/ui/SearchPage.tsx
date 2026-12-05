@@ -106,27 +106,34 @@ export function SearchPage() {
         <Link to={routes.home} className="hover:text-ink">Главная</Link>
         <span> / Поиск</span>
       </p>
-      <form
-        className="mt-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const next = draft.trim()
-          if (next) openQuery(next, 'relevance')
-        }}
-      >
-        <label className="relative block">
-          <span className="sr-only">Поиск услуг</span>
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            className="h-12 w-full rounded-control bg-white pr-28 pl-11 text-sm shadow-card outline-none"
-          />
-          <button type="submit" className="absolute top-1/2 right-1.5 h-9 -translate-y-1/2 rounded-[10px] bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
-            Найти
-          </button>
-        </label>
-      </form>
+      <section className="mt-4 rounded-hero bg-hero px-6 py-6 text-white sm:px-8 sm:py-7">
+        <h1 className="text-3xl font-bold tracking-tight">Поиск услуг</h1>
+        <p className="mt-2 max-w-2xl text-sm text-white/75">
+          Напишите своими словами — портал найдёт услугу, уточнит смысл и предложит заявку.
+        </p>
+        <form
+          className="mt-5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const next = draft.trim()
+            if (next) openQuery(next, 'relevance')
+          }}
+        >
+          <label className="relative block">
+            <span className="sr-only">Поиск услуг</span>
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Например: не печатает принтер"
+              className="h-12 w-full rounded-control bg-white pr-28 pl-11 text-sm text-ink outline-none placeholder:text-muted"
+            />
+            <button type="submit" className="absolute top-1/2 right-1.5 h-9 -translate-y-1/2 rounded-[10px] bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
+              Найти
+            </button>
+          </label>
+        </form>
+      </section>
 
       {error ? <p className="mt-4 text-sm text-danger">{error}</p> : null}
       {!query ? <p className="mt-6 text-sm text-muted">Введите запрос. Подсказки на главной появляются после двух символов.</p> : null}

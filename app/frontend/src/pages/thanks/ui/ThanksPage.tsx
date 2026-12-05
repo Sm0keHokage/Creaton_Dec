@@ -246,21 +246,31 @@ function NewThanks({
       ) : null}
 
       <div>
-        <label className="text-sm font-medium" htmlFor="reason">
-          Основание
-        </label>
-        <select
-          id="reason"
-          value={currentReason}
-          onChange={(event) => setReason(event.target.value)}
-          className="mt-2 h-10 w-full rounded-control border border-line bg-white px-3 text-sm outline-none focus:border-brand"
-        >
-          {(check?.allowed_reasons ?? reasons?.reasons ?? []).map((item) => (
-            <option key={item.code} value={item.code}>
-              {item.label}
-            </option>
-          ))}
-        </select>
+        <p className="text-sm font-medium">Основание</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {(check?.allowed_reasons ?? reasons?.reasons ?? []).map((item) => {
+            const active = currentReason === item.code
+            return (
+              <button
+                key={item.code}
+                type="button"
+                onClick={() => setReason(item.code)}
+                className={`flex items-start gap-2.5 rounded-control border px-3 py-2.5 text-left text-sm ${
+                  active ? 'border-brand bg-brand-soft font-medium text-brand' : 'border-line text-ink hover:bg-canvas'
+                }`}
+              >
+                <span
+                  className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${
+                    active ? 'border-brand bg-brand' : 'border-[#AAB8B3]'
+                  }`}
+                >
+                  {active ? <span className="size-1.5 rounded-full bg-white" /> : null}
+                </span>
+                {item.label}
+              </button>
+            )
+          })}
+        </div>
         {check && !check.ok && check.blocked_message ? <p className="mt-1 text-xs text-danger">{check.blocked_message}</p> : null}
       </div>
 
