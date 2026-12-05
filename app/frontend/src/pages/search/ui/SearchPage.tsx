@@ -364,7 +364,7 @@ function HowSearched({ data }: { data: SearchResponse }) {
       </dl>
       <p className="mt-3 flex items-start gap-2 text-xs text-muted">
         <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        Подсказки и выдача строятся по словам каталога. Языковая модель здесь не вызывается.
+        Поиск идёт по словам и синонимам, затем сравнивает смысл через векторный слой. Языковая модель подключается в Помощнике.
       </p>
     </section>
   )

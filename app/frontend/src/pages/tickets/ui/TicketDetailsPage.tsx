@@ -81,7 +81,28 @@ export function TicketDetailsPage() {
   if (!item) return <p className="mx-auto max-w-3xl px-5 py-10 text-sm text-muted">Загружаем заявку…</p>
 
   const closed = item.status === 'done' || item.status === 'closed'
-  const fields = Object.entries(item.fields).filter(([, value]) => value !== null && value !== undefined && String(value).trim())
+  const profileKeys = new Set(['fio', 'phone', 'email', 'department', 'business_unit'])
+  const fieldLabels: Record<string, string> = {
+    what: 'Что происходит',
+    printer: 'Принтер или кабинет',
+    system: 'Система',
+    program: 'Программа',
+    folder: 'Папка',
+    reason: 'Для чего нужен доступ',
+    year: 'Год',
+    copies: 'Экземпляров',
+    delivery: 'Доставка',
+    counterparty: 'Контрагент',
+    doc_number: 'Номер и дата документа',
+    deputy: 'Кто замещает',
+    date_from: 'С',
+    date_to: 'По',
+    employee: 'Сотрудник',
+    comment: 'Комментарий',
+  }
+  const fields = Object.entries(item.fields)
+    .filter(([key, value]) => !profileKeys.has(key) && value !== null && value !== undefined && String(value).trim())
+    .map(([key, value]) => [fieldLabels[key] ?? key, value] as const)
   const stage = Math.max(item.stage.index, 1)
 
   return (
