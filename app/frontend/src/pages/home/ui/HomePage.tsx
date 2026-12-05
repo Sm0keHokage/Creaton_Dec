@@ -124,9 +124,9 @@ export function HomePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-5 py-5 xl:pr-[var(--dock,12rem)]">
+      <p className="text-[24px] font-bold tracking-tight sm:text-[28px]">Добрый день, {givenName(me.fio)}</p>
       <div className={showSide ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]' : ''}>
         <Hero
-          name={givenName(me.fio)}
           hint={data.search_hint}
           query={query}
           suggestions={suggestions}
@@ -141,6 +141,28 @@ export function HomePage() {
         />
         {showSide ? <SideColumn cards={data.secondary ?? []} /> : null}
       </div>
+
+      {data.banners.map((banner) => (
+        <Banner
+          key={banner.key}
+          banner={banner}
+          onAction={() => {
+            const action = banner.action
+            if (!action) return
+            if (action.kind === 'add_favorite' && action.service_id) {
+              void pinFavorite(action.service_id).then(() => hideBanner(banner.key))
+              return
+            }
+            if (action.kind === 'onboarding') {
+              setOnboardingStep(0)
+              return
+            }
+            if (action.url?.startsWith('/')) navigate(action.url)
+            else if (banner.ticket_id) navigate(routes.ticket(String(banner.ticket_id)))
+          }}
+          onClose={() => void hideBanner(banner.key)}
+        />
+      ))}
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Favorites
@@ -178,28 +200,6 @@ export function HomePage() {
         </div>
       </section>
 
-      {data.banners.map((banner) => (
-        <Banner
-          key={banner.key}
-          banner={banner}
-          onAction={() => {
-            const action = banner.action
-            if (!action) return
-            if (action.kind === 'add_favorite' && action.service_id) {
-              void pinFavorite(action.service_id).then(() => hideBanner(banner.key))
-              return
-            }
-            if (action.kind === 'onboarding') {
-              setOnboardingStep(0)
-              return
-            }
-            if (action.url?.startsWith('/')) navigate(action.url)
-            else if (banner.ticket_id) navigate(routes.ticket(String(banner.ticket_id)))
-          }}
-          onClose={() => void hideBanner(banner.key)}
-        />
-      ))}
-
       <News items={data.news} site={me.site} />
 
       {currentStep && step !== null ? (
@@ -221,7 +221,6 @@ export function HomePage() {
 }
 
 function Hero({
-  name,
   hint,
   query,
   suggestions,
@@ -230,7 +229,6 @@ function Hero({
   onAsk,
   spotlight,
 }: {
-  name: string
   hint: string
   query: string
   suggestions: SuggestResponse | null
@@ -258,7 +256,7 @@ function Hero({
 
   return (
     <section className={['relative rounded-hero bg-hero px-6 py-6 text-white xl:px-8 xl:py-7', spotlight ? 'z-50' : ''].join(' ')}>
-      <h1 className="text-[28px] font-bold tracking-tight xl:text-[34px]">Чем помочь, {name}?</h1>
+      <h1 className="text-[28px] font-bold tracking-tight xl:text-[34px]">Чем помочь?</h1>
       <form
         role="search"
         className="relative mt-5"

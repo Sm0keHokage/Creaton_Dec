@@ -812,6 +812,8 @@ export function ThanksPage() {
   const [reasons, setReasons] = useState<ThanksReasons | null>(null)
   const [feedItems, setFeedItems] = useState<Thanks[] | null>(null)
   const [mine, setMine] = useState<Thanks[] | null>(null)
+  const [feedFilter, setFeedFilter] = useState<'all' | 'department' | 'toMe' | 'fromMe'>('all')
+  const [mineDirection, setMineDirection] = useState<'sent' | 'received'>('sent')
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -851,6 +853,28 @@ export function ThanksPage() {
     // очередь загружается внутри HrQueue
   }, [isHr, tab])
 
+  const visibleFeed = (feedItems ?? []).filter((item) => {
+    if (feedFilter === 'toMe') return item.recipient.id === me?.id
+    if (feedFilter === 'fromMe') return item.sender.id === me?.id
+    if (feedFilter === 'department') {
+      const department = me?.department?.name
+      return Boolean(department && (item.sender.department === department || item.recipient.department === department))
+    }
+    return true
+  })
+
+  async function switchMine(direction: 'sent' | 'received') {
+    setMineDirection(direction)
+    setMine(null)
+    setError(null)
+    try {
+      const page = await myThanks(direction)
+      setMine(page.items)
+    } catch (reason: unknown) {
+      setError(errorText(reason))
+    }
+  }
+
   if (error && !feedItems) return <p className="mx-auto max-w-4xl px-5 py-10 text-sm text-danger">{error}</p>
 
   return (
@@ -866,9 +890,6 @@ export function ThanksPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Link to={routes.team} className="inline-flex items-center gap-1 text-sm font-medium text-brand">
-            Команда <ChevronRight className="size-4" />
-          </Link>
           <Link to={routes.profile} className="inline-flex items-center gap-1 text-sm font-medium text-brand">
             Мой баланс <ChevronRight className="size-4" />
           </Link>
@@ -886,6 +907,9 @@ export function ThanksPage() {
             {item.label}
           </button>
         ))}
+        <Link to={routes.team} className="inline-flex h-9 items-center rounded-control bg-white px-3 text-sm font-medium text-muted shadow-card">
+          Команда
+        </Link>
       </div>
 
       {tab === 'new' ? (
@@ -898,31 +922,75 @@ export function ThanksPage() {
       ) : null}
 
       {tab === 'feed' ? (
-        feedItems === null ? (
-          <p className="text-sm text-muted">Загружаем ленту…</p>
-        ) : feedItems.length ? (
-          <div className="flex flex-col gap-3">
-            {feedItems.map((item) => (
-              <ThanksCard key={item.id} item={item} />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: 'all', label: 'Все' },
+              { id: 'department', label: 'Мой департамент' },
+              { id: 'toMe', label: 'Мне' },
+              { id: 'fromMe', label: 'От меня' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setFeedFilter(item.id as typeof feedFilter)}
+                className={`h-9 rounded-full px-3 text-sm font-medium ${
+                  feedFilter === item.id ? 'bg-brand text-white' : 'bg-white text-muted shadow-card'
+                }`}
+              >
+                {item.label}
+              </button>
             ))}
           </div>
-        ) : (
-          <p className="rounded-panel bg-white p-4 text-sm text-muted shadow-card">Пока нет благодарностей. Начните первым.</p>
-        )
+          {feedItems === null ? (
+            <p className="text-sm text-muted">Загружаем ленту…</p>
+          ) : visibleFeed.length ? (
+            <div className="flex flex-col gap-3">
+              {visibleFeed.map((item) => (
+                <ThanksCard key={item.id} item={item} />
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-panel bg-white p-4 text-sm text-muted shadow-card">
+              {feedItems.length ? 'По этому фильтру пока нет благодарностей.' : 'Пока нет благодарностей. Начните первым.'}
+            </p>
+          )}
+        </div>
       ) : null}
 
       {tab === 'mine' ? (
-        mine === null ? (
-          <p className="text-sm text-muted">Загружаем…</p>
-        ) : mine.length ? (
-          <div className="flex flex-col gap-3">
-            {mine.map((item) => (
-              <ThanksCard key={item.id} item={item} />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: 'sent', label: 'Отправленные' },
+              { id: 'received', label: 'Полученные' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => void switchMine(item.id as 'sent' | 'received')}
+                className={`h-9 rounded-full px-3 text-sm font-medium ${
+                  mineDirection === item.id ? 'bg-brand text-white' : 'bg-white text-muted shadow-card'
+                }`}
+              >
+                {item.label}
+              </button>
             ))}
           </div>
-        ) : (
-          <p className="rounded-panel bg-white p-4 text-sm text-muted shadow-card">Вы ещё не отправляли благодарности.</p>
-        )
+          {mine === null ? (
+            <p className="text-sm text-muted">Загружаем…</p>
+          ) : mine.length ? (
+            <div className="flex flex-col gap-3">
+              {mine.map((item) => (
+                <ThanksCard key={item.id} item={item} />
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-panel bg-white p-4 text-sm text-muted shadow-card">
+              {mineDirection === 'sent' ? 'Вы ещё не отправляли благодарности.' : 'Вам пока не приходило благодарностей.'}
+            </p>
+          )}
+        </div>
       ) : null}
 
       {tab === 'hr' && isHr ? <HrQueue onChanged={() => setRefreshKey((value) => value + 1)} /> : null}
