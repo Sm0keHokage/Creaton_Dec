@@ -303,3 +303,19 @@ async def test_cannot_thank_executor_from_own_department(client, as_user):
     check = await client.post("/api/thanks/check", json={"ticket_id": ticket["id"]}, headers=headers)
     assert check.status_code == 200, check.text
     assert check.json()["ok"] is False
+
+
+async def test_ticket_rating_after_done(client, as_user):
+    """Оценка 1–5 доступна только по выполненной заявке и сохраняется в карточке."""
+    headers = await as_user("kuznetsov.d")
+    page = (await client.get("/api/tickets", params={"status": "closed"}, headers=headers)).json()
+    if not page["items"]:
+        pytest.skip("в демо-данных нет закрытых заявок")
+    ticket_id = page["items"][0]["id"]
+    rated = await client.post(f"/api/tickets/{ticket_id}/rating", json={"rating": 5}, headers=headers)
+    assert rated.status_code == 200, rated.text
+    assert rated.json()["rating"] == 5
+    detail = (await client.get(f"/api/tickets/{ticket_id}", headers=headers)).json()
+    assert detail["rating"] == 5
+    invalid = await client.post(f"/api/tickets/{ticket_id}/rating", json={"rating": 6}, headers=headers)
+    assert invalid.status_code == 422

@@ -327,6 +327,40 @@ export function orderMerch(body: { item_id: number; size?: string | null; site: 
   })
 }
 
+export function merchAdminOrders(status?: string) {
+  return api<Page<MerchOrder>>(`/merch-admin/orders${query({ status })}`)
+}
+
+export function setMerchOrderStatus(orderId: number, status: 'ready' | 'issued' | 'cancelled') {
+  return api<MerchOrder>(`/merch-admin/orders/${orderId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  })
+}
+
+export function manualGrantReasons() {
+  return api<string[]>('/hr/grains/reasons')
+}
+
+export function manualGrant(body: {
+  employee_id: number
+  amount: number
+  reason: string
+  comment?: string | null
+}) {
+  return api<{ id: number; amount: number; employee: EmployeeShort; reason: string }>('/hr/grains/manual', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function closeQuarter(quarter: string) {
+  return api<{ quarter: string | null; released: number; credited: number; recipients: number }>(
+    `/hr/quarters/${quarter}/close`,
+    { method: 'POST' },
+  )
+}
+
 export function teamDashboard(quarter?: string) {
   return api<TeamDashboard>(`/team/dashboard${query({ quarter })}`)
 }
