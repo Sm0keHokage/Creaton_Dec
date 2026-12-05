@@ -30,7 +30,7 @@ export function AppLayout() {
   const assistantOpen = useAssistant((state) => state.open)
   const assistantVisible = assistantOpen || location.pathname === routes.assistant
   const lockPage = assistantVisible && !desktop
-  const dock = assistantVisible && desktop ? '27rem' : '12rem'
+  const dock = '12rem'
 
   useEffect(() => {
     void bootstrap()
