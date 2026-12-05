@@ -218,7 +218,7 @@ export function HomePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1344px] flex-col gap-4 px-6 pt-6 pb-28">
-      <p className="text-[32px] font-bold tracking-tight sm:text-[36px]">Добрый день, {givenName(me.fio)}</p>
+      <p className="text-[28px] font-bold tracking-tight sm:text-[36px]">Добрый день, {givenName(me.fio)}</p>
 
       <div className={showSide ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]' : ''}>
         <div className="flex min-w-0 flex-col gap-5">
