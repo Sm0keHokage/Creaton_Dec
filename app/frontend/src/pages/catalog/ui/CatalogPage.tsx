@@ -125,7 +125,7 @@ export function CatalogPage() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Например: не печатает принтер"
-            className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
+            className="h-10 min-w-0 flex-1 rounded-control bg-transparent text-sm text-ink outline-none placeholder:text-muted"
           />
           <button type="submit" className="h-10 shrink-0 rounded-control bg-brand px-5 text-sm font-medium text-white hover:bg-brand-hover">
             Найти

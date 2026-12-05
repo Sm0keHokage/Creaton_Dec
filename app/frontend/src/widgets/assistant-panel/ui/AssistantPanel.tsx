@@ -209,7 +209,7 @@ export function AssistantPanel() {
           onChange={(event) => setDraft(event.target.value)}
           placeholder="Опишите вопрос своими словами"
           aria-label="Сообщение Руте"
-          className="h-10 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted xl:text-sm"
+          className="h-10 min-w-0 flex-1 rounded-control bg-transparent text-base outline-none placeholder:text-muted xl:text-sm"
         />
         <button
           type="submit"

@@ -80,9 +80,25 @@ select {
   font: inherit;
 }
 
+/* Мягкое кольцо вместо жёсткой прямоугольной обводки вокруг полей */
 :focus-visible {
+  outline: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px rgb(2 124 87 / 18%);
 }
 
 ::selection {
