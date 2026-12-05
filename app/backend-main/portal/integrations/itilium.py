@@ -1,6 +1,6 @@
 """Итилиум: создание заявок, статусы, исполнитель, комментарии.
 
-Способ интеграции не известен (ОВ-8), поэтому есть интерфейс и две реализации:
+Способ интеграции не известен, поэтому есть интерфейс и две реализации:
 - StubItiliumClient - заглушка: хранит заявки в своей таблице и сама двигает их по статусам;
 - HttpItiliumClient - место для настоящего API, подключается на этапе 9.
 """
@@ -108,7 +108,7 @@ class StubItiliumClient:
                     "urgency": data.urgency,
                     "is_free_form": data.is_free_form,
                     "attachments": data.attachments,
-                    # Бизнес-единица влияет на маршрут заявки, а не на каталог (ФТ-18)
+                    # Бизнес-единица влияет на маршрут заявки, а не на каталог
                     "route": f"1-я линия {data.business_unit}" if data.is_free_form else data.business_unit,
                 },
                 status="queued",
@@ -194,7 +194,7 @@ class StubItiliumClient:
 
 
 class HttpItiliumClient:
-    """Настоящий клиент Итилиума. Подключается, когда будет известен API (ОВ-8, ПТ-9)."""
+    """Настоящий клиент Итилиума. Подключается, когда будет известен API."""
 
     def __init__(self, base_url: str, token: str):
         self.base_url = base_url

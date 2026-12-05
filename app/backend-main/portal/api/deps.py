@@ -71,6 +71,16 @@ def require_roles(*roles: str) -> Callable:
     return dependency
 
 
+def require_module(name: str) -> Callable:
+    """Модули признания и кофе-встреч включаются флагами: выключенный модуль не отвечает."""
+
+    async def dependency() -> None:
+        if not getattr(get_settings(), f"module_{name}", False):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Модуль выключен")
+
+    return dependency
+
+
 async def require_internal_key(x_internal_key: str = Header(default="", alias="X-Internal-Key")) -> None:
     """Внутренние вызовы: rag-service, обработчик почты Итилиума."""
     if not hmac.compare_digest(x_internal_key, get_settings().internal_api_key):

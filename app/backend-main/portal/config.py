@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     org_csv_dir: Path = BASE_DIR / "data" / "demo"
     catalog_xlsx: Path = BASE_DIR / "data" / "catalog" / "catalog_2025.xlsx"
 
-    # Поиск (ФТ-7, Д-2, ИИ-3)
+    # Поиск
     search_weight_relevance: float = 0.6
     search_weight_popularity: float = 0.3
     search_weight_history: float = 0.1
@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     water_url: str = "https://water.example.local"
     car_url: str = "https://uat.example.local"
 
-    # Вложения (МФТ-10: фото до 10 МБ)
+    # Вложения: фото до 10 МБ
     upload_dir: Path = Path("/data/uploads")
     upload_max_mb: int = 10
     upload_types: str = "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,text/plain"
@@ -78,9 +78,24 @@ class Settings(BaseSettings):
     org_sync_hour: int = 4
     popularity_hour: int = 3
 
-    # Модули версий 2 и 3 (КП-6)
-    module_recognition: bool = False
-    module_coffee: bool = False
+    quarter_close_hour: int = 1
+    coffee_match_hour: int = 6
+
+    # Модули версий 2 и 3: при выключенном модуле его API отвечает 404, главная работает без него
+    module_recognition: bool = True
+    module_coffee: bool = True
+
+    # Признание: значения регламента HR - допущения до его утверждения
+    grains_per_thanks: int = 10
+    thanks_min_chars: int = 100
+    thanks_pair_limit: int = 2
+    thanks_daily_limit: int = 5
+    thanks_similarity: float = 0.8
+    leaders_per_quarter: int = 3
+    manual_grant_max: int = 1000
+
+    # Кофе-встречи: без повторов пар за N месяцев
+    coffee_repeat_months: int = 6
 
     log_json: bool = False
     log_level: str = "INFO"

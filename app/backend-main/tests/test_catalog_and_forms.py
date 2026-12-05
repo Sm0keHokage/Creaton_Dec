@@ -35,7 +35,7 @@ def test_clarifications_point_to_services():
 
 
 def test_export_is_fully_mapped():
-    """Каждая тема из выгрузки 2025 попадает в новую услугу, кроме тем без обращений (ПТ-5)."""
+    """Каждая тема из выгрузки 2025 попадает в новую услугу, кроме тем без обращений."""
     counts = read_catalog_counts(get_settings().catalog_xlsx)
     legacy = {name for s in SERVICES for name in s.get("legacy", [])}
     assert sum(counts.values()) == 16392

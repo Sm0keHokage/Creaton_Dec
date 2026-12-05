@@ -1,4 +1,4 @@
-"""Профиль и настройки (ФТ-26, ФТ-35, ФТ-54, МФТ-19)."""
+"""Профиль и настройки."""
 
 from datetime import date
 
@@ -132,7 +132,7 @@ async def patch_settings(
     return await build_me(session, user)
 
 
-@router.patch("/me/notification-settings", response_model=MeOut, summary="Типы уведомлений вкл/выкл (МФТ-19)")
+@router.patch("/me/notification-settings", response_model=MeOut, summary="Типы уведомлений вкл/выкл")
 async def patch_notification_settings(
     body: NotificationSettingsPatch,
     user: CurrentUser = Depends(get_current_user),

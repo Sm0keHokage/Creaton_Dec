@@ -11,6 +11,14 @@ NOTIFICATION_TYPES = {
     "ticket_status": "Смена этапа заявки",
     "data_request": "Заявка ждёт вашего ответа",
     "ticket_created": "Заявка зарегистрирована",
+    "thanks": "Решение по моей благодарности",
+    "quarter_results": "Итоги квартала и гранулы",
+    "grains": "Начисление гранул",
+    "merch_status": "Статус заказа мерча",
+    "merch_admin": "Новый заказ мерча (администратору)",
+    "leaders": "Лидеры квартала и года",
+    "coffee_pair": "Новая пара для кофе",
+    "coffee_message": "Сообщения в паре кофе-встречи",
 }
 DEFAULT_PREFS = {key: True for key in NOTIFICATION_TYPES}
 
@@ -39,12 +47,12 @@ class CurrentUser:
         return ((today or date.today()) - self.employee.hire_date).days
 
     def is_newbie(self, today: date | None = None) -> bool:
-        """Стаж менее 3 месяцев (ФТ-4)."""
+        """Стаж менее 3 месяцев."""
         days = self.tenure_days(today)
         return days is not None and days < 92
 
     def profile_values(self) -> dict[str, str | None]:
-        """Поля, которые подставляются в заявку из профиля (ФТ-26, ИИ-9)."""
+        """Поля, которые подставляются в заявку из профиля."""
         e = self.employee
         return {
             "fio": e.fio,

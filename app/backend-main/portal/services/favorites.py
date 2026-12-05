@@ -1,4 +1,4 @@
-"""«Избранное» (ФТ-19, ФТ-20) и «Частые запросы» (ФТ-21)."""
+"""«Избранное» и «Частые запросы»."""
 
 from dataclasses import dataclass
 
@@ -92,7 +92,7 @@ class Frequent:
 
 async def frequent(session: AsyncSession, user: CurrentUser) -> Frequent:
     """Услуги, поданные 2+ раза за 6 месяцев, по убыванию, до 5. Без истории - популярное в подразделении,
-    затем в компании. Финансовые услуги в «Частых» - только для финансовой функции (ФТ-17)."""
+    затем в компании. Финансовые услуги в «Частых» - только для финансовой функции."""
     favorites = await favorite_ids(session, user.id)
     popularity = await popularity_map(session)
 
@@ -141,7 +141,7 @@ async def frequent(session: AsyncSession, user: CurrentUser) -> Frequent:
     services = await services_by_ids(session, list(popularity))
     candidates = [s for s in services.values() if allowed(s)]
     if user.is_finance_function:
-        # Финансовой функции - сначала финансовые услуги: роботы, закрытие месяца, ЭДО (ФТ-4)
+        # Финансовой функции - сначала финансовые услуги: роботы, закрытие месяца, ЭДО
         candidates.sort(key=lambda s: (not s.is_finance, -popularity.get(s.id, 0.0), s.id))
     else:
         candidates.sort(key=lambda s: (-popularity.get(s.id, 0.0), s.id))

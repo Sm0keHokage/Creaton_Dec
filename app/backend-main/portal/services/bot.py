@@ -1,4 +1,4 @@
-"""Помощник (ФТ-23...ФТ-28): стартовое меню, диалог через rag-service, заявка из диалога, обратная связь."""
+"""Помощник: стартовое меню, диалог через rag-service, заявка из диалога, обратная связь."""
 
 import asyncio
 import logging
@@ -242,7 +242,7 @@ async def message(
         reply.buttons.extend(FEEDBACK_BUTTONS)
         await session.commit()
         return reply
-    # Ответа нет: заявка своими словами или оператор (ИИ-7, ИИ-8)
+    # Ответа нет: заявка своими словами или оператор
     reply.messages.append(
         BotMessage(
             text="Не нашёл подходящую услугу. Могу оформить заявку своими словами или позвать оператора."
@@ -297,7 +297,7 @@ async def feedback(
         return BotReply(
             messages=[BotMessage(text="Рад помочь! Если что-то ещё - пишите.")], buttons=[MAIN_MENU]
         )
-    # После «Не помогло» - заявка из текста диалога или оператор (ФТ-27)
+    # После «Не помогло» - заявка из текста диалога или оператор
     return BotReply(
         messages=[BotMessage(text="Жаль. Оформить заявку из текста диалога или позвать оператора?")],
         buttons=[

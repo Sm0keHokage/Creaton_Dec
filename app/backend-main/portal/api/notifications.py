@@ -1,4 +1,4 @@
-"""Центр уведомлений и подписка на push (Мобильное_ТЗ, раздел 7)."""
+"""Центр уведомлений и подписка на push."""
 
 from datetime import datetime
 from typing import Any
@@ -128,7 +128,7 @@ async def vapid_key(user: CurrentUser = Depends(get_current_user)):
     "/push/subscriptions",
     response_model=PushSubscriptionOut,
     status_code=201,
-    summary="Подписка устройства на push (после первой заявки, МФТ-18)",
+    summary="Подписка устройства на push (после первой заявки)",
 )
 async def subscribe(
     body: PushSubscriptionIn,

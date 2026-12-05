@@ -1,4 +1,4 @@
-"""Заявки (ФТ-10, ФТ-22, ФТ-28): создание через ItiliumClient, свободная форма, «Повторить», статусы."""
+"""Заявки: создание через ItiliumClient, свободная форма, «Повторить», статусы."""
 
 import logging
 import uuid
@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.config import get_settings
 from portal.integrations.itilium import ItiliumTicket, ItiliumTicketIn, get_itilium
 from portal.metrics import TICKETS_CREATED
 from portal.models import (
@@ -121,6 +122,12 @@ async def to_out(session: AsyncSession, user: CurrentUser, ticket: Ticket) -> Ti
             for h in history
         ],
         attachments=[AttachmentOut.model_validate(a) for a in attachments],
+        can_thank_executor=(
+            get_settings().module_recognition
+            and ticket.status in ("done", "closed")
+            and ticket.executor_id is not None
+            and ticket.executor_id != user.id
+        ),
     )
 
 
@@ -276,7 +283,7 @@ async def create_free_form(
     search_id: int | None = None,
     source: str = "portal",
 ) -> Ticket:
-    """Свободная форма (ФТ-10): уходит на 1-ю линию с предложенной категорией."""
+    """Свободная форма: уходит на 1-ю линию с предложенной категорией."""
     suggested = await suggest_category(session, f"{text} {description or ''}")
     chosen = await session.get(Category, category_id) if category_id else suggested
     if category_id and chosen is None:

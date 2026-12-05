@@ -33,7 +33,7 @@ class ServiceCard(ApiModel):
     external_url: str | None = None
     is_favorite: bool = False
     popularity: float = 0.0
-    is_top: bool = Field(False, description="«Часто заказывают» - топ-3 категории (ФТ-14)")
+    is_top: bool = Field(False, description="«Часто заказывают» - топ-3 категории")
 
 
 class FormField(ApiModel):

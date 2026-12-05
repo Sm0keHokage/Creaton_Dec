@@ -1,4 +1,4 @@
-"""Помощник (ФТ-23...ФТ-28)."""
+"""Помощник: стартовое меню, диалог, заявка из диалога, обратная связь, оператор."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession

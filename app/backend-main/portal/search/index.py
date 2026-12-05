@@ -1,6 +1,6 @@
 """Поиск по названию, синонимам, ключевым словам и примерам услуги.
 
-Это база заглушки rag-service и запасной путь, когда rag-service не ответил вовремя (ИИ-11).
+Это база заглушки rag-service и запасной путь, когда rag-service не ответил вовремя.
 Векторного поиска здесь нет: его делает rag-service.
 """
 
@@ -164,13 +164,13 @@ class SearchIndex:
         joined = " ".join(words)
         hits: dict[int, Hit] = {}
 
-        # Полное совпадение с названием или синонимом - релевантность 1,0 (ФТ-7)
+        # Полное совпадение с названием или синонимом - релевантность 1,0
         for text in {joined, normalize(query)}:
             for service_id, phrase in self.exact.get(text, []):
                 term = phrase.original if phrase.field == "synonym" else None
                 hits[service_id] = Hit(service_id, 1.0, exact=True, matched_term=term)
 
-        # Неоднозначные слова: обе услуги попадают в выдачу, над ней - кнопки-уточнения (ФТ-8)
+        # Неоднозначные слова: обе услуги попадают в выдачу, над ней - кнопки-уточнения
         for clarification in self.clarifications_for_words(words):
             for option in clarification.options:
                 if option.service_id is not None and option.service_id in self.docs:

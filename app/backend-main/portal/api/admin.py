@@ -1,5 +1,5 @@
-"""Администрирование (ПТ-3): каталог - portal_admin, словарь синонимов и разбор свободных заявок - first_line,
-отчёты (ФТ-11, ПТ-7) - portal_admin и first_line. Все изменения пишутся в audit_log."""
+"""Администрирование: каталог - portal_admin, словарь синонимов и разбор свободных заявок - first_line,
+отчёты - portal_admin и first_line. Все изменения пишутся в audit_log."""
 
 from datetime import date, datetime
 from typing import Any, Literal
@@ -469,7 +469,7 @@ async def free_form_tickets(
 @router.post(
     "/tickets/{ticket_id}/reclassify",
     response_model=OkResponse,
-    summary="Категория после разбора 1-й линией (метрика переклассификации, ПТ-7)",
+    summary="Категория после разбора 1-й линией (метрика переклассификации)",
 )
 async def reclassify(
     ticket_id: int,
@@ -528,7 +528,7 @@ reports_router = APIRouter(prefix="/reports", tags=["Отчёты"])
 @reports_router.get(
     "/empty-searches",
     response_model=list[EmptySearchRow],
-    summary="Запросы с пустой выдачей - для пополнения словаря синонимов (ФТ-11)",
+    summary="Запросы с пустой выдачей - для пополнения словаря синонимов",
 )
 async def empty_searches(
     date_from: date | None = None,

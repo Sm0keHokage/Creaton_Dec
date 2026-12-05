@@ -432,7 +432,7 @@ async def seed_demo_activity(session: AsyncSession) -> int:
                     Favorite(employee_id=employee.id, service_id=services[code].id, position=position)
                 )
 
-    # Онбординг уже пройден у всех, кроме новичка (ФТ-54, Д-9)
+    # Онбординг уже пройден у всех, кроме новичка
     for login, employee in employees.items():
         row = await session.get(UserSettings, employee.id)
         if row is None:
@@ -458,7 +458,9 @@ async def reset_demo(session: AsyncSession) -> None:
     await session.execute(
         text(
             "TRUNCATE ticket_status_history, attachment, ticket, search_log, bot_event, notification, "
-            "push_subscription, favorite, itilium_stub_ticket, audit_log RESTART IDENTITY CASCADE"
+            "push_subscription, favorite, itilium_stub_ticket, audit_log, thanks, grain_ledger, merch_order, "
+            "leader_nomination, leader_status, coffee_message, coffee_complaint, coffee_pair, coffee_profile "
+            "RESTART IDENTITY CASCADE"
         )
     )
     await session.commit()

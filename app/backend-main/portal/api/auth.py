@@ -1,4 +1,4 @@
-"""Вход. Демо: выбор тестовой персоны (план, раздел 5). Пилот: SSO-прокси, AUTH_MODE=header."""
+"""Вход. Демо: выбор тестовой персоны. Пилот: SSO-прокси, AUTH_MODE=header."""
 
 import json
 from functools import lru_cache

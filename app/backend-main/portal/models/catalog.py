@@ -57,7 +57,7 @@ class Service(Base):
 
 
 class ServiceLegacyMap(Base):
-    """Старые темы обращений (каталог 2025, классификация новой бизнес-единицы) -> новая услуга (ПТ-5)."""
+    """Старые темы обращений (каталог 2025, классификация новой бизнес-единицы) -> новая услуга."""
 
     __tablename__ = "service_legacy_map"
     __table_args__ = (UniqueConstraint("source", "old_service_code"),)
@@ -100,7 +100,7 @@ class ServiceStats(Base):
 
 
 class Synonym(Base):
-    """Словарь синонимов (ФТ-6). Неоднозначное слово: needs_clarification и варианты-уточнения (ФТ-8)."""
+    """Словарь синонимов. Неоднозначное слово: needs_clarification и варианты-уточнения."""
 
     __tablename__ = "synonym"
     __table_args__ = (UniqueConstraint("term", "service_id"),)

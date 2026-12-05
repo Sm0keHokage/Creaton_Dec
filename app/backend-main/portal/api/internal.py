@@ -28,7 +28,7 @@ class AutoreplyOut(BaseModel):
 @router.get(
     "/autoreply/link",
     response_model=AutoreplyOut,
-    summary="Ссылка на услугу для автоответа на письмо в поддержку (ФТ-53, вариант A)",
+    summary="Ссылка на услугу для автоответа на письмо в поддержку (вариант A)",
 )
 async def autoreply(
     text: str = Query(..., min_length=1, max_length=10000), session: AsyncSession = Depends(get_session)
@@ -67,7 +67,7 @@ class RagExport(BaseModel):
 @router.get(
     "/internal/rag/export",
     response_model=RagExport,
-    summary="Карточки услуг (ИИ-1) и статьи базы знаний для индекса rag-service",
+    summary="Карточки услуг и статьи базы знаний для индекса rag-service",
 )
 async def rag_export(session: AsyncSession = Depends(get_session)):
     services = (await session.scalars(select(Service).where(Service.is_active.is_(True)))).all()

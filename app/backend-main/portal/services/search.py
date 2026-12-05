@@ -1,4 +1,4 @@
-"""Поиск (ФТ-5...ФТ-11): релевантность от rag-service, популярность и личная история - свои."""
+"""Поиск: релевантность от rag-service, популярность и личная история - свои."""
 
 import asyncio
 import logging
@@ -120,7 +120,7 @@ async def search(
     popularity = await popularity_map(session)
     history = set(await history_counts(session, user.id))
     finance_ids = {sid for sid, s in services.items() if s.is_finance}
-    # Выдача - лучшие по оценке ФТ-7; «Популярные» меняет порядок внутри той же выдачи
+    # Выдача - лучшие по итоговой оценке; «Популярные» меняет порядок внутри той же выдачи
     ranked = rank(
         hits,
         popularity,

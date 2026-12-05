@@ -73,6 +73,22 @@ async def refresh_index() -> str:
     return "invalidated"
 
 
+async def close_quarters() -> dict:
+    """Раз в сутки: согласованные благодарности прошедших кварталов выдаются, гранулы начисляются.
+    Повторный запуск ничего не начисляет второй раз."""
+    from portal.services.recognition import release_quarter
+
+    async with session_factory()() as session:
+        return await release_quarter(session)
+
+
+async def coffee_match() -> dict:
+    from portal.services.coffee import match
+
+    async with session_factory()() as session:
+        return await match(session)
+
+
 def build_scheduler() -> AsyncIOScheduler:
     settings = get_settings()
     scheduler = AsyncIOScheduler(timezone="UTC")
@@ -113,4 +129,24 @@ def build_scheduler() -> AsyncIOScheduler:
         max_instances=1,
         coalesce=True,
     )
+    if settings.module_recognition:
+        scheduler.add_job(
+            _run,
+            "cron",
+            hour=settings.quarter_close_hour,
+            args=["quarter_close", close_quarters],
+            id="quarter_close",
+            max_instances=1,
+            coalesce=True,
+        )
+    if settings.module_coffee:
+        scheduler.add_job(
+            _run,
+            "cron",
+            hour=settings.coffee_match_hour,
+            args=["coffee_match", coffee_match],
+            id="coffee_match",
+            max_instances=1,
+            coalesce=True,
+        )
     return scheduler

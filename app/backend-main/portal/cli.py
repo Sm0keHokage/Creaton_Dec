@@ -2,11 +2,13 @@
 
 bootstrap          миграции и (при DEMO_SEED=true) демо-данные, если БД пустая
 migrate            alembic upgrade head
-seed [--reset]     каталог, сотрудники, дерево Помощника, новости, демо-заявки
+seed [--reset]     каталог, сотрудники, дерево Помощника, новости, демо-заявки, признание, кофе
 import-catalog     только каталог из data/catalog/catalog_2025.xlsx
 import-employees   только оргструктура из OrgSource (CSV)
 popularity         пересчёт популярности
 sync-tickets       забрать изменения статусов из Итилиума
+close-quarter [--quarter 2026-Q4]  итоги квартала: выдать согласованные благодарности
+coffee-match       подобрать пары для кофе-встреч
 export-openapi     записать openapi.json
 """
 
@@ -40,6 +42,7 @@ async def seed(reset: bool = False) -> dict:
         reset_demo,
         seed_demo_activity,
     )
+    from portal.seed.recognition_demo import seed_recognition_demo
     from portal.services.org import sync_org
     from portal.services.stats import recompute_popularity
 
@@ -53,6 +56,7 @@ async def seed(reset: bool = False) -> dict:
         report["bot_nodes"] = await import_bot_tree(session)
         report["news"] = await import_news(session)
         report["demo_tickets"] = await seed_demo_activity(session)
+        report["recognition_coffee"] = await seed_recognition_demo(session)
         report["popularity"] = await recompute_popularity(session)
     return report
 
@@ -91,6 +95,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("import-employees")
     sub.add_parser("popularity")
     sub.add_parser("sync-tickets")
+    close_parser = sub.add_parser("close-quarter")
+    close_parser.add_argument("--quarter", default=None)
+    sub.add_parser("coffee-match")
     openapi_parser = sub.add_parser("export-openapi")
     openapi_parser.add_argument("--out", default=str(BASE_DIR / "openapi.json"))
     args = parser.parse_args(argv)
@@ -128,6 +135,18 @@ def main(argv: list[str] | None = None) -> int:
                 return await recompute_popularity(session)
 
         _print(asyncio.run(_run_async(run())))
+    elif args.command == "close-quarter":
+        from portal.services.recognition import release_quarter
+
+        async def run():
+            async with session_factory()() as session:
+                return await release_quarter(session, args.quarter)
+
+        _print(asyncio.run(_run_async(run())))
+    elif args.command == "coffee-match":
+        from portal.jobs.scheduler import coffee_match
+
+        _print(asyncio.run(_run_async(coffee_match())))
     elif args.command == "sync-tickets":
         from portal.jobs.scheduler import sync_ticket_statuses
 

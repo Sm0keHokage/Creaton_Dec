@@ -39,7 +39,7 @@ class KbArticle:
 class AssistRequest:
     message: str
     history: list[dict[str, str]]
-    # поля, которые портал подставляет из профиля сам (ИИ-9)
+    # поля, которые портал подставляет из профиля сам
     auto_fields: list[str]
     # текущий черновик заявки, если ассистент уже выбрал услугу и ждёт поле
     draft: dict[str, Any] | None = None

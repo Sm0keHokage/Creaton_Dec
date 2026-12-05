@@ -1,4 +1,4 @@
-"""Поиск (ФТ-5...ФТ-9): подсказки, выдача, уточнения, пустая выдача, выбор услуги."""
+"""Поиск: подсказки, выдача, уточнения, пустая выдача, выбор услуги."""
 
 from typing import Literal
 
@@ -24,7 +24,9 @@ async def suggest(
     return await search_service.suggest(session, user, q)
 
 
-@router.get("", response_model=SearchResponse, summary="Выдача по ФТ-7, кнопки-уточнения, пустая выдача")
+@router.get(
+    "", response_model=SearchResponse, summary="Выдача по итоговой оценке, кнопки-уточнения, пустая выдача"
+)
 async def search(
     q: str = Query(..., min_length=1, max_length=500),
     sort: Literal["relevance", "popular"] = Query("relevance"),

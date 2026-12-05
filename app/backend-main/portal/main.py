@@ -9,7 +9,22 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from portal.api import admin, auth, bot, catalog, health, internal, me, notifications, search, tickets
+from portal.api import (
+    admin,
+    auth,
+    bot,
+    catalog,
+    coffee,
+    health,
+    internal,
+    me,
+    merch,
+    notifications,
+    recognition,
+    search,
+    team,
+    tickets,
+)
 from portal.config import get_settings
 from portal.db import dispose_engine
 from portal.logging_setup import request_id_var, setup_logging
@@ -30,6 +45,10 @@ TAGS = [
     {"name": "Уведомления"},
     {"name": "Администрирование"},
     {"name": "Отчёты"},
+    {"name": "Признание", "description": "Модуль включается MODULE_RECOGNITION"},
+    {"name": "Мерч"},
+    {"name": "Команда и лидеры"},
+    {"name": "Кофе-встречи", "description": "Модуль включается MODULE_COFFEE"},
     {"name": "Внутренние вызовы", "description": "Заголовок X-Internal-Key"},
     {"name": "Служебное"},
 ]
@@ -102,7 +121,21 @@ def create_app() -> FastAPI:
             request_id_var.reset(token)
 
     app.include_router(health.router)
-    for module in (auth, me, catalog, search, tickets, bot, notifications, admin, internal):
+    for module in (
+        auth,
+        me,
+        catalog,
+        search,
+        tickets,
+        bot,
+        notifications,
+        admin,
+        internal,
+        recognition,
+        merch,
+        team,
+        coffee,
+    ):
         app.include_router(module.router, prefix=API_PREFIX)
     app.include_router(admin.reports_router, prefix=API_PREFIX)
     return app
