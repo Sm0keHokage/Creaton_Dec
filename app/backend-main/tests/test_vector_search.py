@@ -24,4 +24,4 @@ async def test_vector_index_ranks_by_cosine():
     hits = index.search([1.0, 0.0], 3)
     assert hits[0].service_id == 1
     assert hits[0].relevance == pytest.approx(1.0)
-    assert hits[0].matched_term == "vector"
+    assert hits[0].matched_term is None

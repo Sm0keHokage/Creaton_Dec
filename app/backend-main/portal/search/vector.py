@@ -69,7 +69,7 @@ class VectorIndex:
                 scored.append((score, service_id))
         scored.sort(key=lambda row: (-row[0], row[1]))
         return [
-            Hit(service_id=service_id, relevance=min(max(score, 0.0), 1.0), matched_term="vector")
+            Hit(service_id=service_id, relevance=min(max(score, 0.0), 1.0))
             for score, service_id in scored[:limit]
         ]
 
