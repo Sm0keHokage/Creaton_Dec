@@ -1,4 +1,4 @@
-"""Помощник (ФТ-23...ФТ-28): стартовое меню, диалог через rag-service, заявка из диалога, обратная связь."""
+"""Помощник: стартовое меню, диалог через rag-service, заявка из диалога, обратная связь."""
 
 import asyncio
 import logging
@@ -8,21 +8,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.config import get_settings
-from portal.integrations.rag import (
-    AssistCandidate,
-    AssistRequest,
-    AssistResult,
-    KbArticle,
-    StubRagClient,
-    get_http_rag,
-)
-from portal.metrics import RAG_FALLBACKS
+from portal.domain.rag import AssistCandidate, AssistRequest, AssistResult, KbArticle
+from portal.domain.user import CurrentUser
+from portal.integrations.gateway.provider import get_gateway
+from portal.integrations.gateway.rag_client import GatewayRagClient
+from portal.integrations.rag.provider import get_http_rag
+from portal.integrations.rag.stub_client import StubRagClient
 from portal.models import BotEvent, BotNode, Service, Ticket
+from portal.observability.metrics import RAG_FALLBACKS
 from portal.schemas.bot import BotButton, BotMessage, BotReply, BotSource, DraftField, TicketDraft
 from portal.search.holder import get_index
 from portal.services.catalog import favorite_ids, sla_label, to_card
 from portal.services.forms import resolve_default
-from portal.services.profile import CurrentUser
 from portal.services.stats import popularity_map
 from portal.services.tickets import create_free_form, create_ticket, to_short
 
@@ -74,6 +71,9 @@ async def _candidates(session: AsyncSession) -> dict[int, AssistCandidate]:
             service_id=s.id,
             name=s.name,
             form_fields=[f for f in (s.form_schema or {}).get("fields", []) if f.get("source") != "profile"],
+            category=s.category.name,
+            synonyms=list(s.synonyms or []),
+            examples=list(s.examples or []),
         )
         for s in services
     }
@@ -88,12 +88,20 @@ async def _kb(session: AsyncSession) -> list[KbArticle]:
 
 async def _assist(session: AsyncSession, request: AssistRequest) -> AssistResult:
     settings = get_settings()
-    stub = StubRagClient(
-        await get_index(session),
-        await _candidates(session),
-        await _kb(session),
-        settings.search_empty_threshold,
-    )
+    index, candidates, kb = await get_index(session), await _candidates(session), await _kb(session)
+    stub = StubRagClient(index, candidates, kb, settings.search_empty_threshold)
+    gateway = get_gateway()
+    if gateway is not None:
+        client = GatewayRagClient(
+            index, candidates, kb, settings.search_empty_threshold, gateway, settings.ai_gateway_provider
+        )
+        try:
+            return await asyncio.wait_for(client.assist(request), timeout=settings.ai_gateway_timeout_s)
+        except Exception as exc:  # noqa: BLE001
+            # Шлюз или модель недоступны: Помощник отвечает по своей базе
+            log.warning("ai-gateway assist failed, using stub: %r", exc)
+            RAG_FALLBACKS.labels("assist").inc()
+            return await stub.assist(request)
     rag = get_http_rag()
     if rag is not None:
         try:
@@ -242,7 +250,7 @@ async def message(
         reply.buttons.extend(FEEDBACK_BUTTONS)
         await session.commit()
         return reply
-    # Ответа нет: заявка своими словами или оператор (ИИ-7, ИИ-8)
+    # Ответа нет: заявка своими словами или оператор
     reply.messages.append(
         BotMessage(
             text="Не нашёл подходящую услугу. Могу оформить заявку своими словами или позвать оператора."
@@ -297,7 +305,7 @@ async def feedback(
         return BotReply(
             messages=[BotMessage(text="Рад помочь! Если что-то ещё - пишите.")], buttons=[MAIN_MENU]
         )
-    # После «Не помогло» - заявка из текста диалога или оператор (ФТ-27)
+    # После «Не помогло» - заявка из текста диалога или оператор
     return BotReply(
         messages=[BotMessage(text="Жаль. Оформить заявку из текста диалога или позвать оператора?")],
         buttons=[

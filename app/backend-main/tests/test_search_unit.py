@@ -1,9 +1,11 @@
-"""Модульные тесты поиска: обработка текста, оценка ФТ-7, сопоставление с каталогом. БД не нужна."""
+"""Модульные тесты поиска: обработка текста, итоговая оценка, сопоставление с каталогом. БД не нужна."""
 
 import pytest
 
-from portal.search.index import ClarificationOption, Hit, SearchIndex, make_doc
-from portal.search.ranking import Weights, popularity_from_counts, rank, score
+from portal.domain.search import ClarificationOption, Hit, Weights
+from portal.search.builders import make_doc
+from portal.search.index import SearchIndex
+from portal.search.ranking import popularity_from_counts, rank, score
 from portal.search.text import is_typo_of, normalize, switch_layout, tokens
 from portal.seed.catalog_structure import CLARIFICATIONS, SERVICES
 
@@ -28,7 +30,7 @@ def test_tokens_keep_negation():
 
 
 def test_score_example_from_tz():
-    """Пример из ТЗ для запроса «доступ к папке» (ФТ-7)."""
+    """Пример расчёта для запроса «доступ к папке»: 0,86, 0,46 и 0,48."""
     w = Weights()
     assert score(1.0, 0.85, 0, w) == pytest.approx(0.855)
     assert score(0.6, 0.34, 0, w) == pytest.approx(0.462)

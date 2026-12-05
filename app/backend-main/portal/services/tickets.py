@@ -1,4 +1,4 @@
-"""Заявки (ФТ-10, ФТ-22, ФТ-28): создание через ItiliumClient, свободная форма, «Повторить», статусы."""
+"""Заявки: создание через ItiliumClient, свободная форма, «Повторить», статусы."""
 
 import logging
 import uuid
@@ -7,8 +7,12 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from portal.integrations.itilium import ItiliumTicket, ItiliumTicketIn, get_itilium
-from portal.metrics import TICKETS_CREATED
+from portal.clock import utcnow
+from portal.config import get_settings
+from portal.domain.itilium import ItiliumTicket, ItiliumTicketIn
+from portal.domain.user import CurrentUser
+from portal.exceptions import FormError, TicketError
+from portal.integrations.itilium.provider import get_itilium
 from portal.models import (
     FINAL_STATUSES,
     STATUS_LABELS,
@@ -20,15 +24,14 @@ from portal.models import (
     Service,
     Ticket,
     TicketStatusHistory,
-    utcnow,
 )
+from portal.observability.metrics import TICKETS_CREATED
 from portal.schemas.catalog import CategoryShort
 from portal.schemas.tickets import AttachmentOut, Stage, StatusHistoryItem, TicketOut, TicketShort
 from portal.search.holder import get_index
 from portal.services.catalog import favorite_ids, to_card, visible_for_bu
-from portal.services.forms import FormError, validate_fields
+from portal.services.forms import validate_fields
 from portal.services.notifications import notify, send_pending_push
-from portal.services.profile import CurrentUser
 from portal.services.stats import popularity_map
 
 log = logging.getLogger(__name__)
@@ -38,14 +41,6 @@ STATUS_GROUPS = {
     "waiting": WAITING_STATUSES,
     "closed": FINAL_STATUSES,
 }
-
-
-class TicketError(Exception):
-    def __init__(self, status_code: int, detail: str, errors: dict[str, str] | None = None):
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
-        self.errors = errors
 
 
 def stage(status: str) -> Stage:
@@ -121,6 +116,12 @@ async def to_out(session: AsyncSession, user: CurrentUser, ticket: Ticket) -> Ti
             for h in history
         ],
         attachments=[AttachmentOut.model_validate(a) for a in attachments],
+        can_thank_executor=(
+            get_settings().module_recognition
+            and ticket.status in ("done", "closed")
+            and ticket.executor_id is not None
+            and ticket.executor_id != user.id
+        ),
     )
 
 
@@ -276,7 +277,7 @@ async def create_free_form(
     search_id: int | None = None,
     source: str = "portal",
 ) -> Ticket:
-    """Свободная форма (ФТ-10): уходит на 1-ю линию с предложенной категорией."""
+    """Свободная форма: уходит на 1-ю линию с предложенной категорией."""
     suggested = await suggest_category(session, f"{text} {description or ''}")
     chosen = await session.get(Category, category_id) if category_id else suggested
     if category_id and chosen is None:

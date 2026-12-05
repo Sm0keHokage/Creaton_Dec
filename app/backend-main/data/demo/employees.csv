@@ -1,19 +1,20 @@
 ad_login,fio,email,phone,position,department_code,manager_login,business_unit,site,hire_date,roles
-sidorov.a,Сидоров Алексей Петрович,sidorov.a@example.local,+7 (900) 000-00-01,Коммерческий директор,uh_sales,,UH,Пермь,2015-03-02,
+sidorov.a,Сидоров Алексей Петрович,sidorov.a@example.local,+7 (900) 000-00-01,Коммерческий директор,uh_sales,kovalev.n,UH,Пермь,2015-03-02,
 novikova.a,Новикова Алина Игоревна,novikova.a@example.local,+7 (900) 000-00-02,Менеджер по продажам,uh_sales,sidorov.a,UH,Пермь,-20d,
 kuznetsov.d,Кузнецов Дмитрий Олегович,kuznetsov.d@example.local,+7 (900) 000-00-03,Старший менеджер,uh_sales,sidorov.a,UH,Пермь,2019-09-16,
 lebedeva.k,Лебедева Ксения Андреевна,lebedeva.k@example.local,+7 (900) 000-00-04,Менеджер по продажам,uh_sales,sidorov.a,UH,Москва,2021-02-01,
-morozov.i,Морозов Илья Сергеевич,morozov.i@example.local,+7 (900) 000-00-05,Финансовый директор,uh_fin,,UH,Москва,2012-06-18,
+morozov.i,Морозов Илья Сергеевич,morozov.i@example.local,+7 (900) 000-00-05,Финансовый директор,uh_fin,kovalev.n,UH,Москва,2012-06-18,
 petrova.m,Петрова Марина Сергеевна,petrova.m@example.local,+7 (900) 000-00-06,Ведущий специалист МСФО,uh_ifrs,morozov.i,UH,Пермь,2018-04-09,
 volkov.s,Волков Сергей Николаевич,volkov.s@example.local,+7 (900) 000-00-07,Специалист МСФО,uh_ifrs,petrova.m,UH,Пермь,2022-11-14,
 egorova.n,Егорова Наталья Викторовна,egorova.n@example.local,+7 (900) 000-00-08,Бухгалтер ОЦО,uh_oco,morozov.i,UH,Березники,2020-01-20,
 pavlov.r,Павлов Роман Андреевич,pavlov.r@example.local,+7 (900) 000-00-09,Бухгалтер ОЦО,uh_oco,egorova.n,UH,Березники,2023-05-02,
-orlova.e,Орлова Елена Михайловна,orlova.e@example.local,+7 (900) 000-00-10,Администратор HR,uh_hr,,UH,Пермь,2016-08-01,hr_admin
+orlova.e,Орлова Елена Михайловна,orlova.e@example.local,+7 (900) 000-00-10,Администратор HR,uh_hr,kovalev.n,UH,Пермь,2016-08-01,hr_admin
 zaitseva.o,Зайцева Ольга Петровна,zaitseva.o@example.local,+7 (900) 000-00-11,Специалист ОРК,uh_hr,orlova.e,UH,Пермь,2019-03-11,merch_admin
-sokolov.i,Соколов Игорь Владимирович,sokolov.i@example.local,+7 (900) 000-00-12,Руководитель 1-й линии,uh_it,,UH,Пермь,2014-10-06,portal_admin;first_line
+sokolov.i,Соколов Игорь Владимирович,sokolov.i@example.local,+7 (900) 000-00-12,Руководитель 1-й линии,uh_it,kovalev.n,UH,Пермь,2014-10-06,portal_admin;first_line
 ivanov.p,Иванов Пётр Алексеевич,ivanov.p@example.local,+7 (900) 000-00-13,Инженер 1-й линии,uh_it,sokolov.i,UH,Пермь,2020-07-27,first_line
-fedorov.v,Фёдоров Виктор Ильич,fedorov.v@example.local,+7 (900) 000-00-14,Начальник смены,uh_prod,,UH,Березники,2011-02-14,
+fedorov.v,Фёдоров Виктор Ильич,fedorov.v@example.local,+7 (900) 000-00-14,Начальник смены,uh_prod,kovalev.n,UH,Березники,2011-02-14,
 gromova.t,Громова Татьяна Юрьевна,gromova.t@example.local,+7 (900) 000-00-15,Технолог,uh_prod,fedorov.v,UH,Березники,2017-09-04,
-belov.k,Белов Кирилл Денисович,belov.k@example.local,+7 (900) 000-00-16,Логист,uh_log,,UH,Кирово-Чепецк,2021-12-06,
+belov.k,Белов Кирилл Денисович,belov.k@example.local,+7 (900) 000-00-16,Логист,uh_log,kovalev.n,UH,Кирово-Чепецк,2021-12-06,
 belova.o,Белова Ольга Романовна,belova.o@example.local,+7 (900) 000-00-17,Инженер-конструктор,nbu_eng,nikitin.a,NBU,Пермь,2024-02-12,
-nikitin.a,Никитин Андрей Павлович,nikitin.a@example.local,+7 (900) 000-00-18,Руководитель инженерного центра,nbu_eng,,NBU,Пермь,2013-05-20,
+nikitin.a,Никитин Андрей Павлович,nikitin.a@example.local,+7 (900) 000-00-18,Руководитель инженерного центра,nbu_eng,kovalev.n,NBU,Пермь,2013-05-20,
+kovalev.n,Ковалёв Николай Сергеевич,kovalev.n@example.local,+7 (900) 000-00-19,Генеральный директор,uh,,UH,Москва,2010-01-11,

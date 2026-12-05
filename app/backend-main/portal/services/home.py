@@ -1,12 +1,14 @@
-"""Главная (ФТ-1) и правила персонализации (ФТ-4). Правила проверяются по порядку."""
+"""Главная и правила персонализации. Правила проверяются по порядку."""
 
 from datetime import timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.config import get_settings
-from portal.models import WAITING_STATUSES, News, Service, Ticket, utcnow
+from portal.domain.user import CurrentUser
+from portal.models import WAITING_STATUSES, News, Service, Ticket
 from portal.schemas.home import (
     Banner,
     BannerAction,
@@ -17,10 +19,11 @@ from portal.schemas.home import (
     NewsOut,
     Onboarding,
     OnboardingStep,
+    SecondaryCard,
 )
 from portal.services.catalog import favorite_ids, list_categories
 from portal.services.favorites import frequent, list_favorites
-from portal.services.profile import CurrentUser, get_settings_row
+from portal.services.profile import get_settings_row
 from portal.services.tickets import to_short
 
 SEARCH_HINT = "Например: не печатает принтер"
@@ -123,7 +126,7 @@ RULES = [rule_newbie, rule_waiting, rule_repeated_topic]
 
 
 async def news_for(session: AsyncSession, user: CurrentUser, limit: int = 5) -> list[NewsOut]:
-    """Новости своей площадки и общие (ФТ-4)."""
+    """Новости своей площадки и общие."""
     rows = (
         await session.scalars(
             select(News)
@@ -133,6 +136,52 @@ async def news_for(session: AsyncSession, user: CurrentUser, limit: int = 5) -> 
         )
     ).all()
     return [NewsOut.model_validate(n) for n in rows]
+
+
+async def secondary_cards(session: AsyncSession, user: CurrentUser, hidden: set[str]) -> list[SecondaryCard]:
+    """Блоки признания и кофе - во второстепенной колонке, свёрнуты; без модулей их нет."""
+    settings = get_settings()
+    cards: list[SecondaryCard] = []
+    if settings.module_recognition:
+        from portal.services.leaders import team_thanks_count
+        from portal.services.recognition import balance
+
+        grains = await balance(session, user.id)
+        cards.append(
+            SecondaryCard(
+                key="recognition",
+                kind="recognition",
+                title="Урожай вклада",
+                text=f"На балансе {grains} гранул",
+                action=BannerAction(label="Поблагодарить коллегу", url="/thanks/new"),
+            )
+        )
+        if user.is_manager:
+            count = await team_thanks_count(session, user)
+            cards.append(
+                SecondaryCard(
+                    key="team",
+                    kind="team",
+                    title=f"Команда: {count} благодарностей за квартал",
+                    action=BannerAction(label="Открыть дашборд", url="/team"),
+                )
+            )
+    if settings.module_coffee and "coffee" not in hidden:
+        from portal.services.coffee import current
+
+        state = await current(session, user)
+        text = f"Ваша пара: {state.pair.partner.fio}" if state.pair else state.hint
+        cards.append(
+            SecondaryCard(
+                key="coffee",
+                kind="coffee",
+                title="Кофе с коллегой",
+                text=text,
+                hideable=True,
+                action=BannerAction(label="Открыть", url="/coffee"),
+            )
+        )
+    return cards
 
 
 async def build_home(session: AsyncSession, user: CurrentUser) -> HomeResponse:
@@ -167,4 +216,5 @@ async def build_home(session: AsyncSession, user: CurrentUser) -> HomeResponse:
         news=await news_for(session, user),
         onboarding=Onboarding(show=not settings_row.onboarding_done, steps=ONBOARDING_STEPS),
         modules=Modules(recognition=settings.module_recognition, coffee=settings.module_coffee),
+        secondary=await secondary_cards(session, user, hidden),
     )

@@ -2,11 +2,15 @@
 
 bootstrap          миграции и (при DEMO_SEED=true) демо-данные, если БД пустая
 migrate            alembic upgrade head
-seed [--reset]     каталог, сотрудники, дерево Помощника, новости, демо-заявки
+seed [--reset]     каталог, сотрудники, дерево Помощника, новости, демо-заявки, признание, кофе
 import-catalog     только каталог из data/catalog/catalog_2025.xlsx
 import-employees   только оргструктура из OrgSource (CSV)
 popularity         пересчёт популярности
 sync-tickets       забрать изменения статусов из Итилиума
+close-quarter [--quarter 2026-Q4]  итоги квартала: выдать согласованные благодарности
+coffee-match       подобрать пары для кофе-встреч
+sync-reference     оргструктура, каталог и дерево Помощника из data/ (заявки не трогаются)
+assistant-check "текст"  вопрос Помощнику через текущий режим (gateway / http / stub)
 export-openapi     записать openapi.json
 """
 
@@ -17,9 +21,10 @@ import os
 import sys
 from pathlib import Path
 
-from portal.config import BASE_DIR, get_settings
+from portal.config import get_settings
 from portal.db import dispose_engine, session_factory
-from portal.logging_setup import setup_logging
+from portal.observability.logging_setup import setup_logging
+from portal.settings import BASE_DIR
 
 
 def migrate() -> None:
@@ -32,7 +37,7 @@ def migrate() -> None:
 
 
 async def seed(reset: bool = False) -> dict:
-    from portal.integrations.orgsource import get_org_source
+    from portal.integrations.orgsource.provider import get_org_source
     from portal.seed.importers import (
         import_bot_tree,
         import_catalog,
@@ -40,6 +45,7 @@ async def seed(reset: bool = False) -> dict:
         reset_demo,
         seed_demo_activity,
     )
+    from portal.seed.recognition_demo import seed_recognition_demo
     from portal.services.org import sync_org
     from portal.services.stats import recompute_popularity
 
@@ -53,8 +59,52 @@ async def seed(reset: bool = False) -> dict:
         report["bot_nodes"] = await import_bot_tree(session)
         report["news"] = await import_news(session)
         report["demo_tickets"] = await seed_demo_activity(session)
+        report["recognition_coffee"] = await seed_recognition_demo(session)
         report["popularity"] = await recompute_popularity(session)
     return report
+
+
+async def sync_reference() -> dict:
+    """Оргструктура, каталог и дерево Помощника из data/ и кода; заявки и прочие данные не трогаются."""
+    from portal.integrations.orgsource.provider import get_org_source
+    from portal.seed.importers import import_bot_tree, import_catalog
+    from portal.services.org import sync_org
+
+    settings = get_settings()
+    async with session_factory()() as session:
+        return {
+            "org": await sync_org(session, get_org_source()),
+            "catalog": await import_catalog(session, settings.catalog_xlsx),
+            "bot_nodes": await import_bot_tree(session),
+        }
+
+
+async def assistant_check(text: str) -> dict:
+    """Один запрос Помощнику тем же путём, что и из чата: проверка связки с ai-gateway."""
+    from dataclasses import asdict
+
+    from portal.domain.rag import AssistRequest
+    from portal.integrations.gateway.provider import get_gateway
+    from portal.integrations.gateway.rag_client import GatewayRagClient
+    from portal.integrations.rag.stub_client import StubRagClient
+    from portal.search.holder import get_index
+    from portal.services.bot import PROFILE_FIELDS, _candidates, _kb
+
+    settings = get_settings()
+    request = AssistRequest(message=text, history=[], auto_fields=PROFILE_FIELDS)
+    async with session_factory()() as session:
+        index, candidates, kb = await get_index(session), await _candidates(session), await _kb(session)
+        gateway = get_gateway()
+        if gateway is None:
+            result = await StubRagClient(index, candidates, kb, settings.search_empty_threshold).assist(
+                request
+            )
+            return {"mode": settings.rag_mode, "result": asdict(result)}
+        client = GatewayRagClient(
+            index, candidates, kb, settings.search_empty_threshold, gateway, settings.ai_gateway_provider
+        )
+        result = await client.assist(request)
+        return {"mode": "gateway", "provider": settings.ai_gateway_provider, "result": asdict(result)}
 
 
 async def _is_empty() -> bool:
@@ -80,7 +130,8 @@ def _print(data) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
-    setup_logging(settings.log_level, settings.log_json)
+    # Логи - в stderr, чтобы stdout команды оставался чистым JSON
+    setup_logging(settings.log_level, settings.log_json, stream=sys.stderr)
     parser = argparse.ArgumentParser(prog="portal.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("bootstrap")
@@ -91,6 +142,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("import-employees")
     sub.add_parser("popularity")
     sub.add_parser("sync-tickets")
+    close_parser = sub.add_parser("close-quarter")
+    close_parser.add_argument("--quarter", default=None)
+    sub.add_parser("coffee-match")
+    sub.add_parser("sync-reference")
+    check_parser = sub.add_parser("assistant-check")
+    check_parser.add_argument("text")
     openapi_parser = sub.add_parser("export-openapi")
     openapi_parser.add_argument("--out", default=str(BASE_DIR / "openapi.json"))
     args = parser.parse_args(argv)
@@ -101,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
         migrate()
         if os.environ.get("DEMO_SEED", "false").lower() == "true" and asyncio.run(_run_async(_is_empty())):
             _print(asyncio.run(_run_async(seed())))
+        elif settings.sync_reference_data:
+            _print(asyncio.run(_run_async(sync_reference())))
     elif args.command == "seed":
         _print(asyncio.run(_run_async(seed(reset=args.reset))))
     elif args.command == "import-catalog":
@@ -112,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
 
         _print(asyncio.run(_run_async(run())))
     elif args.command == "import-employees":
-        from portal.integrations.orgsource import get_org_source
+        from portal.integrations.orgsource.provider import get_org_source
         from portal.services.org import sync_org
 
         async def run():
@@ -128,6 +187,22 @@ def main(argv: list[str] | None = None) -> int:
                 return await recompute_popularity(session)
 
         _print(asyncio.run(_run_async(run())))
+    elif args.command == "close-quarter":
+        from portal.services.recognition import release_quarter
+
+        async def run():
+            async with session_factory()() as session:
+                return await release_quarter(session, args.quarter)
+
+        _print(asyncio.run(_run_async(run())))
+    elif args.command == "sync-reference":
+        _print(asyncio.run(_run_async(sync_reference())))
+    elif args.command == "assistant-check":
+        _print(asyncio.run(_run_async(assistant_check(args.text))))
+    elif args.command == "coffee-match":
+        from portal.jobs.scheduler import coffee_match
+
+        _print(asyncio.run(_run_async(coffee_match())))
     elif args.command == "sync-tickets":
         from portal.jobs.scheduler import sync_ticket_statuses
 

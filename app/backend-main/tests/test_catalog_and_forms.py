@@ -7,10 +7,11 @@ from types import SimpleNamespace
 import pytest
 
 from portal.config import get_settings
+from portal.domain.user import CurrentUser
+from portal.exceptions import FormError
 from portal.seed.catalog_structure import CATEGORIES, CLARIFICATIONS, PROFILE_FIELDS, SERVICES
 from portal.seed.importers import read_catalog_counts
-from portal.services.forms import FormError, resolved_fields, validate_fields
-from portal.services.profile import CurrentUser
+from portal.services.forms import resolved_fields, validate_fields
 
 
 def test_ten_categories():
@@ -35,7 +36,7 @@ def test_clarifications_point_to_services():
 
 
 def test_export_is_fully_mapped():
-    """Каждая тема из выгрузки 2025 попадает в новую услугу, кроме тем без обращений (ПТ-5)."""
+    """Каждая тема из выгрузки 2025 попадает в новую услугу, кроме тем без обращений."""
     counts = read_catalog_counts(get_settings().catalog_xlsx)
     legacy = {name for s in SERVICES for name in s.get("legacy", [])}
     assert sum(counts.values()) == 16392

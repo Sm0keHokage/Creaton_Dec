@@ -1,6 +1,24 @@
-from portal.models.base import Base, utcnow
+from portal.models.base import Base
 from portal.models.catalog import SERVICE_TYPES, Category, Service, ServiceLegacyMap, ServiceStats, Synonym
+from portal.models.coffee import (
+    ACTIVE_PAIR_STATUSES,
+    COFFEE_STATUSES,
+    CoffeeComplaint,
+    CoffeeMessage,
+    CoffeePair,
+    CoffeeProfile,
+)
 from portal.models.org import ROLES, Department, Employee, RoleAssignment, UserSettings
+from portal.models.recognition import (
+    MERCH_STATUSES,
+    THANKS_STATUSES,
+    GrainLedger,
+    LeaderNomination,
+    LeaderStatus,
+    MerchItem,
+    MerchOrder,
+    Thanks,
+)
 from portal.models.tickets import (
     FINAL_STATUSES,
     STATUS_LABELS,
@@ -21,7 +39,6 @@ from portal.models.tickets import (
 
 __all__ = [
     "Base",
-    "utcnow",
     "SERVICE_TYPES",
     "Category",
     "Service",
@@ -48,4 +65,18 @@ __all__ = [
     "SearchLog",
     "Ticket",
     "TicketStatusHistory",
+    "ACTIVE_PAIR_STATUSES",
+    "COFFEE_STATUSES",
+    "CoffeeComplaint",
+    "CoffeeMessage",
+    "CoffeePair",
+    "CoffeeProfile",
+    "MERCH_STATUSES",
+    "THANKS_STATUSES",
+    "GrainLedger",
+    "LeaderNomination",
+    "LeaderStatus",
+    "MerchItem",
+    "MerchOrder",
+    "Thanks",
 ]

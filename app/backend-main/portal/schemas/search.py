@@ -9,7 +9,7 @@ class SearchResult(ApiModel):
     relevance: float
     score: float
     exact: bool
-    matched_term: str | None = Field(None, description="Строка «найдено по слову ...» (ФТ-8)")
+    matched_term: str | None = Field(None, description="Строка «найдено по слову ...»")
 
 
 class ClarificationButton(ApiModel):
@@ -31,7 +31,7 @@ class SearchResponse(ApiModel):
     results: list[SearchResult]
     clarifications: list[ClarificationButton] = []
     clarification_term: str | None = None
-    popular: list[ServiceCard] = Field([], description="3 популярные услуги при пустой выдаче (ФТ-9)")
+    popular: list[ServiceCard] = Field([], description="3 популярные услуги при пустой выдаче")
     free_form: FreeFormOffer | None = None
     ask_assistant: bool = True
 
@@ -44,7 +44,7 @@ class SuggestItem(ApiModel):
 class SuggestResponse(ApiModel):
     query: str
     items: list[SuggestItem]
-    ask_assistant: bool = Field(True, description="Строка «Спросить помощника» (ФТ-5)")
+    ask_assistant: bool = Field(True, description="Строка «Спросить помощника»")
 
 
 class SearchClick(ApiModel):

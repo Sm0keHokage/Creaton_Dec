@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+
+# Инструкции Claude Code: локальные, в репозиторий не попадают
+CLAUDE.md
+CLAUDE.local.md
+.claude/

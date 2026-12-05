@@ -1,25 +1,18 @@
-"""«Избранное» (ФТ-19, ФТ-20) и «Частые запросы» (ФТ-21)."""
-
-from dataclasses import dataclass
+"""«Избранное» и «Частые запросы»."""
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.domain.favorites import Frequent, FrequentItem
+from portal.domain.user import CurrentUser
+from portal.exceptions import FavoriteError
 from portal.models import Favorite, Service, Ticket
 from portal.schemas.catalog import ServiceCard
 from portal.services.catalog import favorite_ids, services_by_ids, to_card
-from portal.services.profile import CurrentUser
 from portal.services.stats import history_counts, popularity_map
 
 FAVORITES_LIMIT = 8
 FREQUENT_LIMIT = 5
-
-
-class FavoriteError(Exception):
-    def __init__(self, status_code: int, detail: str):
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 async def list_favorites(session: AsyncSession, user: CurrentUser) -> list[ServiceCard]:
@@ -74,25 +67,9 @@ async def reorder_favorites(
     return await list_favorites(session, user)
 
 
-@dataclass
-class FrequentItem:
-    service: ServiceCard
-    count: int
-    last_ticket_id: int | None
-
-
-@dataclass
-class Frequent:
-    basis: (
-        str  # history - по заявкам сотрудника, department - популярное в подразделении, company - в компании
-    )
-    caption: str
-    items: list[FrequentItem]
-
-
 async def frequent(session: AsyncSession, user: CurrentUser) -> Frequent:
     """Услуги, поданные 2+ раза за 6 месяцев, по убыванию, до 5. Без истории - популярное в подразделении,
-    затем в компании. Финансовые услуги в «Частых» - только для финансовой функции (ФТ-17)."""
+    затем в компании. Финансовые услуги в «Частых» - только для финансовой функции."""
     favorites = await favorite_ids(session, user.id)
     popularity = await popularity_map(session)
 
@@ -141,7 +118,7 @@ async def frequent(session: AsyncSession, user: CurrentUser) -> Frequent:
     services = await services_by_ids(session, list(popularity))
     candidates = [s for s in services.values() if allowed(s)]
     if user.is_finance_function:
-        # Финансовой функции - сначала финансовые услуги: роботы, закрытие месяца, ЭДО (ФТ-4)
+        # Финансовой функции - сначала финансовые услуги: роботы, закрытие месяца, ЭДО
         candidates.sort(key=lambda s: (not s.is_finance, -popularity.get(s.id, 0.0), s.id))
     else:
         candidates.sort(key=lambda s: (-popularity.get(s.id, 0.0), s.id))

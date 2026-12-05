@@ -1,4 +1,4 @@
-"""Каталог: категории, услуги, фильтры, сортировка по популярности (ФТ-12...ФТ-18)."""
+"""Каталог: категории, услуги, фильтры, сортировка по популярности."""
 
 from collections import defaultdict
 
@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.config import get_settings
+from portal.domain.user import CurrentUser
 from portal.models import SERVICE_TYPES, Category, Favorite, Service
 from portal.schemas.catalog import (
     CategoryOut,
@@ -16,7 +17,6 @@ from portal.schemas.catalog import (
     ServiceDetail,
 )
 from portal.services.forms import resolved_fields
-from portal.services.profile import CurrentUser
 from portal.services.stats import popularity_map, requests_map
 
 SLA_FILTERS = {"1": (0, 1), "3": (0, 3), "more": (4, 10_000)}
@@ -78,7 +78,7 @@ async def services_by_ids(session: AsyncSession, ids: list[int]) -> dict[int, Se
 
 
 async def list_categories(session: AsyncSession, user: CurrentUser) -> list[CategoryOut]:
-    """Порядок - по числу обращений; «Финансы и учёт» первой только для финансовой функции (ФТ-17)."""
+    """Порядок - по числу обращений; «Финансы и учёт» первой только для финансовой функции."""
     categories = (await session.scalars(select(Category))).all()
     requests = await requests_map(session)
     counts: dict[int, int] = defaultdict(int)

@@ -1,4 +1,4 @@
-"""Сквозные сценарии на тестовых персонах (КП-1...КП-4, Э-1, Э-2, Э-12). Нужна PostgreSQL."""
+"""Сквозные сценарии на тестовых персонах. Нужна PostgreSQL."""
 
 import pytest
 
@@ -22,7 +22,7 @@ async def test_personas_and_me(client, as_user):
     me = (await client.get("/api/me", headers=headers)).json()
     assert me["is_finance_function"] is True
     assert me["is_manager"] is True  # у Петровой есть подчинённый
-    assert me["modules"] == {"recognition": False, "coffee": False}
+    assert me["modules"] == {"recognition": True, "coffee": True}
 
 
 async def test_cookie_session(client):
@@ -34,7 +34,7 @@ async def test_cookie_session(client):
 
 
 async def test_home_newbie_vs_finance(client, as_user):
-    """Главная разная для персон Э-1 и Э-2 (этап 5)."""
+    """Главная разная для новичка и сотрудника финансовой функции."""
     newbie = (await client.get("/api/home", headers=await as_user("novikova.a"))).json()
     assert newbie["onboarding"]["show"] is True
     assert any(b["kind"] == "howto" for b in newbie["banners"])
@@ -110,7 +110,7 @@ async def test_search_scenarios(client, as_user):
 
 
 async def test_empty_search_and_free_form(client, as_user):
-    """КП-3: пустая выдача ведёт в свободную форму с предзаполненным текстом."""
+    """Пустая выдача ведёт в свободную форму с предзаполненным текстом."""
     headers = await as_user("kuznetsov.d")
     empty = (await client.get("/api/search", params={"q": "квантовый телепорт"}, headers=headers)).json()
     assert empty["is_empty"] is True
@@ -136,7 +136,7 @@ async def test_empty_search_and_free_form(client, as_user):
 
 
 async def test_search_to_ticket_kp1(client, as_user):
-    """КП-1: поиск «машина» -> уточнение -> услуга -> форма -> отправка."""
+    """Поиск «машина» -> уточнение -> услуга -> форма -> отправка."""
     headers = await as_user("lebedeva.k")
     found = (await client.get("/api/search", params={"q": "виртуальная машина"}, headers=headers)).json()
     vm = next(r for r in found["results"] if r["service"]["code"] == "tech_vm")
@@ -185,7 +185,7 @@ async def test_form_validation_and_external(client, as_user):
 
 
 async def test_repeat_and_own_tickets(client, as_user):
-    """ФТ-22: «Повторить» открывает форму с полями прошлой заявки."""
+    """«Повторить» открывает форму с полями прошлой заявки."""
     headers = await as_user("kuznetsov.d")
     page = (await client.get("/api/tickets", params={"limit": 50}, headers=headers)).json()
     extend = next(t for t in page["items"] if t["title"] == "Продлить учётную запись подрядчику")
@@ -235,7 +235,7 @@ async def test_favorites(client, as_user):
 
 
 async def test_bot_ndfl_in_three_actions(client, as_user):
-    """КП-4: Помощник -> «справка 2ндфл» -> «Отправить» -> заявка создана."""
+    """Помощник -> «справка 2ндфл» -> «Отправить» -> заявка создана."""
     headers = await as_user("zaitseva.o")
     start = (await client.get("/api/bot/start", headers=headers)).json()
     assert [b["label"] for b in start["buttons"]] == [
@@ -334,7 +334,7 @@ async def test_notifications_and_push(client, as_user):
 
 async def test_status_sync_creates_notification(client, as_user):
     from portal.db import session_factory
-    from portal.integrations.itilium import StubItiliumClient
+    from portal.integrations.itilium.stub_client import StubItiliumClient
     from portal.models import Ticket
     from portal.services.tickets import apply_changes
 

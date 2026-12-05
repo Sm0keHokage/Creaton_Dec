@@ -10,7 +10,7 @@ from portal.schemas.tickets import TicketShort
 class FrequentItemOut(ApiModel):
     service: ServiceCard
     count: int
-    last_ticket_id: int | None = Field(None, description="Для «Повторить» (ФТ-22)")
+    last_ticket_id: int | None = Field(None, description="Для «Повторить»")
 
 
 class FrequentOut(ApiModel):
@@ -56,6 +56,18 @@ class Onboarding(ApiModel):
     steps: list[OnboardingStep]
 
 
+class SecondaryCard(ApiModel):
+    """Карточка второстепенной колонки: признание, команда, кофе. По умолчанию свёрнута."""
+
+    key: str
+    kind: str = Field(description="recognition | team | coffee")
+    title: str
+    text: str | None = None
+    collapsed: bool = True
+    hideable: bool = False
+    action: BannerAction | None = None
+
+
 class Modules(ApiModel):
     recognition: bool
     coffee: bool
@@ -71,3 +83,4 @@ class HomeResponse(ApiModel):
     news: list[NewsOut]
     onboarding: Onboarding
     modules: Modules
+    secondary: list[SecondaryCard] = Field([], description="Пусто, если модули признания и кофе выключены")

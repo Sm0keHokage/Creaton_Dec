@@ -1,15 +1,10 @@
-"""Форма услуги по form_schema: значения по умолчанию, поля профиля, проверка (ФТ-26, ФТ-10)."""
+"""Форма услуги по form_schema: значения по умолчанию, поля профиля, проверка."""
 
 from datetime import date
 from typing import Any
 
-from portal.services.profile import CurrentUser
-
-
-class FormError(Exception):
-    def __init__(self, errors: dict[str, str]):
-        super().__init__("Проверьте поля формы")
-        self.errors = errors
+from portal.domain.user import CurrentUser
+from portal.exceptions import FormError
 
 
 def resolve_default(value: Any, today: date | None = None) -> Any:

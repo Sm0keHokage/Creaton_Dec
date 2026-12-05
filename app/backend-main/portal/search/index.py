@@ -1,92 +1,11 @@
 """Поиск по названию, синонимам, ключевым словам и примерам услуги.
 
-Это база заглушки rag-service и запасной путь, когда rag-service не ответил вовремя (ИИ-11).
+Это база заглушки rag-service и запасной путь, когда rag-service не ответил вовремя.
 Векторного поиска здесь нет: его делает rag-service.
 """
 
-from dataclasses import dataclass, field
-
+from portal.domain.search import Clarification, ClarificationOption, Hit, Phrase, ServiceDoc
 from portal.search.text import is_latin_layout_candidate, is_typo_of, normalize, stem, switch_layout, tokens
-
-FIELD_WEIGHTS = {"name": 1.0, "synonym": 1.0, "keyword": 0.85, "example": 0.7}
-
-
-@dataclass(frozen=True)
-class Phrase:
-    original: str
-    text: str
-    words: tuple[str, ...]
-    field: str
-
-    @property
-    def weight(self) -> float:
-        return FIELD_WEIGHTS[self.field]
-
-
-@dataclass
-class ServiceDoc:
-    id: int
-    name: str
-    category_id: int
-    phrases: list[Phrase]
-    # слово -> (вес поля, фраза) по лучшему полю
-    words: dict[str, tuple[float, Phrase]] = field(default_factory=dict)
-
-    def __post_init__(self) -> None:
-        for phrase in self.phrases:
-            for word in phrase.words:
-                current = self.words.get(word)
-                if current is None or phrase.weight > current[0]:
-                    self.words[word] = (phrase.weight, phrase)
-
-
-@dataclass
-class Hit:
-    service_id: int
-    relevance: float
-    exact: bool = False
-    matched_term: str | None = None
-
-
-@dataclass
-class ClarificationOption:
-    label: str
-    service_id: int | None
-    query: str
-
-
-@dataclass
-class Clarification:
-    term: str
-    options: list[ClarificationOption]
-
-
-def make_phrase(original: str, field_name: str) -> Phrase | None:
-    text = normalize(original)
-    if not text:
-        return None
-    return Phrase(original=original.strip(), text=text, words=tuple(text.split()), field=field_name)
-
-
-def make_doc(
-    service_id: int,
-    name: str,
-    category_id: int,
-    synonyms: list[str],
-    keywords: list[str],
-    examples: list[str],
-) -> ServiceDoc:
-    phrases: list[Phrase] = []
-    for value, field_name in (
-        [(name, "name")]
-        + [(s, "synonym") for s in synonyms]
-        + [(k, "keyword") for k in keywords]
-        + [(e, "example") for e in examples]
-    ):
-        phrase = make_phrase(value, field_name)
-        if phrase is not None:
-            phrases.append(phrase)
-    return ServiceDoc(id=service_id, name=name, category_id=category_id, phrases=phrases)
 
 
 class SearchIndex:
@@ -164,13 +83,13 @@ class SearchIndex:
         joined = " ".join(words)
         hits: dict[int, Hit] = {}
 
-        # Полное совпадение с названием или синонимом - релевантность 1,0 (ФТ-7)
+        # Полное совпадение с названием или синонимом - релевантность 1,0
         for text in {joined, normalize(query)}:
             for service_id, phrase in self.exact.get(text, []):
                 term = phrase.original if phrase.field == "synonym" else None
                 hits[service_id] = Hit(service_id, 1.0, exact=True, matched_term=term)
 
-        # Неоднозначные слова: обе услуги попадают в выдачу, над ней - кнопки-уточнения (ФТ-8)
+        # Неоднозначные слова: обе услуги попадают в выдачу, над ней - кнопки-уточнения
         for clarification in self.clarifications_for_words(words):
             for option in clarification.options:
                 if option.service_id is not None and option.service_id in self.docs:

@@ -15,7 +15,7 @@ class BotSource(ApiModel):
 
 class BotMessage(ApiModel):
     text: str
-    source: BotSource | None = Field(None, description="Источник ответа из базы знаний (ИИ-8)")
+    source: BotSource | None = Field(None, description="Источник ответа из базы знаний")
 
 
 class BotButton(ApiModel):
@@ -35,7 +35,7 @@ class DraftField(ApiModel):
 
 
 class TicketDraft(ApiModel):
-    """Карточка «Создать заявку: услуга, поля» (ФТ-28)."""
+    """Карточка «Создать заявку: услуга, поля»."""
 
     service: ServiceCard
     summary: str
@@ -51,7 +51,7 @@ class BotReply(ApiModel):
     draft: TicketDraft | None = None
     tickets: list[TicketShort] = []
     ticket: TicketShort | None = None
-    feedback: bool = Field(False, description="Показать «Это помогло / Не помогло» (ФТ-27)")
+    feedback: bool = Field(False, description="Показать «Это помогло / Не помогло»")
     free_form_text: str | None = Field(None, description="Текст для заявки своими словами из диалога")
 
 

@@ -1,12 +1,12 @@
-"""Метрики пилота (ПТ-7, 8.3) и отчёт по пустым выдачам (ФТ-11)."""
+"""Метрики пилота и отчёт по пустым выдачам."""
 
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import and_, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.models import BotEvent, Employee, SearchLog, Ticket
-from portal.models.base import utcnow
 
 
 def period(date_from: date | None, date_to: date | None) -> tuple[datetime, datetime]:

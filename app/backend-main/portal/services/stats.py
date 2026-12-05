@@ -1,4 +1,4 @@
-"""Популярность услуг (ФТ-7, ФТ-14, ФТ-21) и личная история сотрудника."""
+"""Популярность услуг и личная история сотрудника."""
 
 import logging
 from collections import defaultdict
@@ -7,8 +7,9 @@ from datetime import timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.config import get_settings
-from portal.models import Employee, Service, ServiceStats, Ticket, utcnow
+from portal.models import Employee, Service, ServiceStats, Ticket
 from portal.redis_client import get_redis
 from portal.search.ranking import popularity_from_counts
 

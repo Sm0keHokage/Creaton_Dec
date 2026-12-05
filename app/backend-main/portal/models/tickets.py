@@ -6,7 +6,8 @@ from sqlalchemy import BigInteger, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from portal.models.base import Base, utcnow
+from portal.clock import utcnow
+from portal.models.base import Base
 from portal.models.catalog import Category, Service
 
 # Статусы заявок Итилиума (дерево чат-бота, «Статусы обращений»)
@@ -39,7 +40,7 @@ class Ticket(Base):
     # Категория, которую предложила система для свободной формы, и выбранная сотрудником
     suggested_category_id: Mapped[int | None] = mapped_column(ForeignKey("category.id", ondelete="SET NULL"))
     category_id: Mapped[int | None] = mapped_column(ForeignKey("category.id", ondelete="SET NULL"))
-    # Категория после разбора 1-й линией (ПТ-7: доля переклассифицированных)
+    # Категория после разбора 1-й линией: для доли переклассифицированных заявок
     final_category_id: Mapped[int | None] = mapped_column(ForeignKey("category.id", ondelete="SET NULL"))
     status: Mapped[str] = mapped_column(String(32), default="queued")
     fields: Mapped[dict[str, Any]] = mapped_column(default=dict)
@@ -117,7 +118,7 @@ class SearchLog(Base):
 
 
 class BotNode(Base):
-    """Дерево Помощника, не больше 2 уровней (ФТ-25)."""
+    """Дерево Помощника, не больше 2 уровней."""
 
     __tablename__ = "bot_node"
 
@@ -173,7 +174,7 @@ class PushSubscription(Base):
 
 
 class News(Base):
-    """Новости на главной: site = NULL - общие, иначе только для площадки (ФТ-4)."""
+    """Новости на главной: site = NULL - общие, иначе только для площадки."""
 
     __tablename__ = "news"
 
@@ -198,7 +199,7 @@ class AuditLog(Base):
 
 
 class ItiliumStubTicket(Base):
-    """Хранилище заглушки Итилиума: имитирует внешнюю систему до подключения API (ОВ-8, Д-12)."""
+    """Хранилище заглушки Итилиума: имитирует внешнюю систему до подключения API."""
 
     __tablename__ = "itilium_stub_ticket"
 

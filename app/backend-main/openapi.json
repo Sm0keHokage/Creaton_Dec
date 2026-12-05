@@ -206,7 +206,7 @@
         "tags": [
           "Профиль"
         ],
-        "summary": "Типы уведомлений вкл/выкл (МФТ-19)",
+        "summary": "Типы уведомлений вкл/выкл",
         "operationId": "patch_notification_settings_api_me_notification_settings_patch",
         "requestBody": {
           "content": {
@@ -660,7 +660,7 @@
         "tags": [
           "Поиск"
         ],
-        "summary": "Выдача по ФТ-7, кнопки-уточнения, пустая выдача",
+        "summary": "Выдача по итоговой оценке, кнопки-уточнения, пустая выдача",
         "operationId": "search_api_search_get",
         "parameters": [
           {
@@ -1565,7 +1565,7 @@
         "tags": [
           "Уведомления"
         ],
-        "summary": "Подписка устройства на push (после первой заявки, МФТ-18)",
+        "summary": "Подписка устройства на push (после первой заявки)",
         "operationId": "subscribe_api_push_subscriptions_post",
         "requestBody": {
           "content": {
@@ -2284,7 +2284,7 @@
         "tags": [
           "Администрирование"
         ],
-        "summary": "Категория после разбора 1-й линией (метрика переклассификации, ПТ-7)",
+        "summary": "Категория после разбора 1-й линией (метрика переклассификации)",
         "operationId": "reclassify_api_admin_tickets__ticket_id__reclassify_post",
         "parameters": [
           {
@@ -2336,7 +2336,7 @@
         "tags": [
           "Внутренние вызовы"
         ],
-        "summary": "Ссылка на услугу для автоответа на письмо в поддержку (ФТ-53, вариант A)",
+        "summary": "Ссылка на услугу для автоответа на письмо в поддержку (вариант A)",
         "operationId": "autoreply_api_autoreply_link_get",
         "parameters": [
           {
@@ -2390,7 +2390,7 @@
         "tags": [
           "Внутренние вызовы"
         ],
-        "summary": "Карточки услуг (ИИ-1) и статьи базы знаний для индекса rag-service",
+        "summary": "Карточки услуг и статьи базы знаний для индекса rag-service",
         "operationId": "rag_export_api_internal_rag_export_get",
         "parameters": [
           {
@@ -2428,12 +2428,2005 @@
         }
       }
     },
+    "/api/thanks/check": {
+      "post": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Проверка правил до отправки: департамент, основание, длина описания",
+        "operationId": "check_api_thanks_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThanksCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThanksCheckOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/thanks": {
+      "post": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Отправить благодарность: статус «На согласовании»",
+        "operationId": "create_api_thanks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThanksCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThanksOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/thanks/{thanks_id}": {
+      "patch": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Исправить благодарность после возврата HR или запроса руководителя",
+        "operationId": "update_api_thanks__thanks_id__patch",
+        "parameters": [
+          {
+            "name": "thanks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Thanks Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThanksUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThanksOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/thanks/mine": {
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Мои благодарности: отправленные во всех статусах, полученные - после итогов квартала",
+        "operationId": "mine_api_thanks_mine_get",
+        "parameters": [
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "sent",
+                "received"
+              ],
+              "type": "string",
+              "default": "sent",
+              "title": "Direction"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ThanksOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/thanks/reasons": {
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Основания благодарности",
+        "operationId": "reasons_api_thanks_reasons_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Reasons Api Thanks Reasons Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/feed": {
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Лента признания",
+        "operationId": "feed_api_feed_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ThanksOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/grains": {
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Баланс гранул и история начислений и списаний",
+        "operationId": "my_grains_api_me_grains_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrainsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees": {
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Поиск коллеги по ФИО",
+        "operationId": "employees_api_employees_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmployeeShort"
+                  },
+                  "title": "Response Employees Api Employees Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{employee_id}": {
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Профиль: благодарности по кварталам, лидерство, баланс (только свой), знакомства",
+        "operationId": "profile_api_employees__employee_id__get",
+        "parameters": [
+          {
+            "name": "employee_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Employee Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeProfile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hr/thanks": {
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Очередь согласования с отметками проверок: подозрительные сверху",
+        "operationId": "hr_queue_api_hr_thanks_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "returned",
+                "rejected",
+                "approved",
+                "released"
+              ],
+              "type": "string",
+              "default": "pending",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "flagged_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Flagged Only"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_HrThanksOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hr/thanks/{thanks_id}/approve": {
+      "post": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Согласовать",
+        "operationId": "approve_api_hr_thanks__thanks_id__approve_post",
+        "parameters": [
+          {
+            "name": "thanks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Thanks Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrThanksOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hr/thanks/{thanks_id}/return": {
+      "post": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Вернуть на уточнение с комментарием отправителю",
+        "operationId": "return_thanks_api_hr_thanks__thanks_id__return_post",
+        "parameters": [
+          {
+            "name": "thanks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Thanks Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrReasonedDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrThanksOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hr/thanks/{thanks_id}/reject": {
+      "post": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Отклонить с причиной",
+        "operationId": "reject_api_hr_thanks__thanks_id__reject_post",
+        "parameters": [
+          {
+            "name": "thanks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Thanks Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrReasonedDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrThanksOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hr/grains/reasons": {
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Основания ручного начисления по регламенту",
+        "operationId": "manual_reasons_api_hr_grains_reasons_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Manual Reasons Api Hr Grains Reasons Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hr/grains/manual": {
+      "post": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Ручное начисление гранул",
+        "operationId": "manual_grant_api_hr_grains_manual_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualGrantIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualGrantOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Журнал ручных начислений",
+        "operationId": "manual_journal_api_hr_grains_manual_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ManualGrantOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hr/quarters/{quarter}/close": {
+      "post": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Итоги квартала вручную: выдать согласованные благодарности и начислить гранулы",
+        "operationId": "close_quarter_api_hr_quarters__quarter__close_post",
+        "parameters": [
+          {
+            "name": "quarter",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Quarter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuarterCloseOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/merch": {
+      "get": {
+        "tags": [
+          "Мерч"
+        ],
+        "summary": "Товары с ценой в гранулах и наличием",
+        "operationId": "items_api_merch_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/merch/orders": {
+      "get": {
+        "tags": [
+          "Мерч"
+        ],
+        "summary": "Мои заказы",
+        "operationId": "my_orders_api_merch_orders_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MerchOrderOut"
+                  },
+                  "type": "array",
+                  "title": "Response My Orders Api Merch Orders Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Мерч"
+        ],
+        "summary": "Заказ: размер и площадка, списание с баланса, уведомление администратору мерча",
+        "operationId": "order_api_merch_orders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MerchOrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchOrderCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/merch-admin/orders": {
+      "get": {
+        "tags": [
+          "Мерч"
+        ],
+        "summary": "Заказы для выдачи",
+        "operationId": "admin_orders_api_merch_admin_orders_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "placed",
+                    "ready",
+                    "issued",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MerchOrderOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/merch-admin/orders/{order_id}": {
+      "patch": {
+        "tags": [
+          "Мерч"
+        ],
+        "summary": "Статус заказа: готов к выдаче, выдан, отменён (с возвратом гранул)",
+        "operationId": "change_status_api_merch_admin_orders__order_id__patch",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MerchStatusIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchOrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/team/dashboard": {
+      "get": {
+        "tags": [
+          "Команда и лидеры"
+        ],
+        "summary": "Благодарности команды за квартал: по сотрудникам, основаниям, подразделениям",
+        "operationId": "dashboard_api_team_dashboard_get",
+        "parameters": [
+          {
+            "name": "quarter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-Q[1-4]$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quarter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamDashboard"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/team/thanks/{thanks_id}/request-clarification": {
+      "post": {
+        "tags": [
+          "Команда и лидеры"
+        ],
+        "summary": "«Вклад не описан»: запросить уточнение у отправителя",
+        "operationId": "request_clarification_api_team_thanks__thanks_id__request_clarification_post",
+        "parameters": [
+          {
+            "name": "thanks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Thanks Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/team/thanks/{thanks_id}/exclude": {
+      "post": {
+        "tags": [
+          "Команда и лидеры"
+        ],
+        "summary": "«Не учитывать при выборе лидеров» (excluded=false - вернуть)",
+        "operationId": "exclude_api_team_thanks__thanks_id__exclude_post",
+        "parameters": [
+          {
+            "name": "thanks_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Thanks Id"
+            }
+          },
+          {
+            "name": "excluded",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Excluded"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/team/leaders": {
+      "get": {
+        "tags": [
+          "Команда и лидеры"
+        ],
+        "summary": "Мои выборы лидеров",
+        "operationId": "my_nominations_api_team_leaders_get",
+        "parameters": [
+          {
+            "name": "quarter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-Q[1-4]$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quarter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NominationOut"
+                  },
+                  "title": "Response My Nominations Api Team Leaders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Команда и лидеры"
+        ],
+        "summary": "До 3 лидеров квартала с обоснованием - на утверждение вышестоящему руководителю",
+        "operationId": "nominate_api_team_leaders_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NominationsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NominationOut"
+                  },
+                  "title": "Response Nominate Api Team Leaders Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/approvals/leaders": {
+      "get": {
+        "tags": [
+          "Команда и лидеры"
+        ],
+        "summary": "Выборы лидеров на моё утверждение",
+        "operationId": "approvals_api_approvals_leaders_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "sent",
+                    "approved",
+                    "returned"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "sent",
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NominationOut"
+                  },
+                  "title": "Response Approvals Api Approvals Leaders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/approvals/leaders/{nomination_id}": {
+      "post": {
+        "tags": [
+          "Команда и лидеры"
+        ],
+        "summary": "Утвердить или вернуть выбор лидера",
+        "operationId": "decide_api_approvals_leaders__nomination_id__post",
+        "parameters": [
+          {
+            "name": "nomination_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Nomination Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NominationOut"
+                  },
+                  "title": "Response Decide Api Approvals Leaders  Nomination Id  Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/approvals/year-candidates": {
+      "get": {
+        "tags": [
+          "Команда и лидеры"
+        ],
+        "summary": "Кандидаты в лидеры года: утверждённые лидеры кварталов",
+        "operationId": "year_candidates_api_approvals_year_candidates_get",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2020,
+              "title": "Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/YearCandidate"
+                  },
+                  "title": "Response Year Candidates Api Approvals Year Candidates Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/approvals/year-leaders": {
+      "post": {
+        "tags": [
+          "Команда и лидеры"
+        ],
+        "summary": "Выбрать лидеров года",
+        "operationId": "year_leaders_api_approvals_year_leaders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YearLeadersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/YearCandidate"
+                  },
+                  "type": "array",
+                  "title": "Response Year Leaders Api Approvals Year Leaders Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coffee/profile": {
+      "get": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Настройки участия",
+        "operationId": "get_profile_api_coffee_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoffeeProfileOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Включить участие и настроить: частота, формат, интересы, пауза, видимость, канал",
+        "operationId": "put_profile_api_coffee_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoffeeProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoffeeProfileOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coffee/current": {
+      "get": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Текущая пара и счётчик новых знакомств",
+        "operationId": "current_api_coffee_current_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoffeeCurrent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coffee/{pair_id}/propose-time": {
+      "post": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Предложить время встречи",
+        "operationId": "propose_time_api_coffee__pair_id__propose_time_post",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Pair Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeTimeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoffeePairOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coffee/{pair_id}/met": {
+      "post": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "«Встреча состоялась?» После «да» можно поблагодарить коллегу",
+        "operationId": "met_api_coffee__pair_id__met_post",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Pair Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoffeePairOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coffee/{pair_id}/skip": {
+      "post": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Пропустить встречу в этом периоде",
+        "operationId": "skip_api_coffee__pair_id__skip_post",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Pair Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoffeePairOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coffee/{pair_id}/complain": {
+      "post": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Пожаловаться на встречу",
+        "operationId": "complain_api_coffee__pair_id__complain_post",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Pair Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplaintIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coffee/{pair_id}/messages": {
+      "get": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Сообщения своей пары",
+        "operationId": "messages_api_coffee__pair_id__messages_get",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Pair Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CoffeeMessageOut"
+                  },
+                  "title": "Response Messages Api Coffee  Pair Id  Messages Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Написать своей паре, пока встреча не завершена",
+        "operationId": "post_message_api_coffee__pair_id__messages_post",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Pair Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoffeeMessageIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoffeeMessageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coffee/match": {
+      "post": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Подобрать пары сейчас (обычно - фоновая задача)",
+        "operationId": "run_match_api_coffee_match_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coffee/complaints": {
+      "get": {
+        "tags": [
+          "Кофе-встречи"
+        ],
+        "summary": "Жалобы по встречам",
+        "operationId": "complaints_api_coffee_complaints_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ComplaintOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reports/empty-searches": {
       "get": {
         "tags": [
           "Отчёты"
         ],
-        "summary": "Запросы с пустой выдачей - для пополнения словаря синонимов (ФТ-11)",
+        "summary": "Запросы с пустой выдачей - для пополнения словаря синонимов",
         "operationId": "empty_searches_api_reports_empty_searches_get",
         "parameters": [
           {
@@ -2581,6 +4574,32 @@
   },
   "components": {
     "schemas": {
+      "ApprovalIn": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "pattern": "^(approve|return)$",
+            "title": "Decision"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "ApprovalIn"
+      },
       "AttachmentOut": {
         "properties": {
           "id": {
@@ -2936,7 +4955,7 @@
                 "type": "null"
               }
             ],
-            "description": "Источник ответа из базы знаний (ИИ-8)"
+            "description": "Источник ответа из базы знаний"
           }
         },
         "type": "object",
@@ -3041,7 +5060,7 @@
           "feedback": {
             "type": "boolean",
             "title": "Feedback",
-            "description": "Показать «Это помогло / Не помогло» (ФТ-27)",
+            "description": "Показать «Это помогло / Не помогло»",
             "default": false
           },
           "free_form_text": {
@@ -3446,6 +5465,413 @@
         ],
         "title": "ClarificationOptionIn"
       },
+      "CoffeeCurrent": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
+          },
+          "pair": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoffeePairOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "new_acquaintances": {
+            "type": "integer",
+            "title": "New Acquaintances"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "paused",
+          "pair",
+          "new_acquaintances",
+          "hint"
+        ],
+        "title": "CoffeeCurrent"
+      },
+      "CoffeeMessageIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "CoffeeMessageIn"
+      },
+      "CoffeeMessageOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sender_id": {
+            "type": "integer",
+            "title": "Sender Id"
+          },
+          "mine": {
+            "type": "boolean",
+            "title": "Mine"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sender_id",
+          "mine",
+          "text",
+          "created_at"
+        ],
+        "title": "CoffeeMessageOut"
+      },
+      "CoffeePairOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "status_label": {
+            "type": "string",
+            "title": "Status Label"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/CoffeePartner"
+          },
+          "meeting_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting At"
+          },
+          "proposed_by_me": {
+            "type": "boolean",
+            "title": "Proposed By Me"
+          },
+          "can_message": {
+            "type": "boolean",
+            "title": "Can Message"
+          },
+          "ask_met": {
+            "type": "boolean",
+            "title": "Ask Met",
+            "description": "После даты встречи - вопрос «Встреча состоялась?»"
+          },
+          "my_answer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Answer"
+          },
+          "can_thank": {
+            "type": "boolean",
+            "title": "Can Thank",
+            "description": "Кнопка «Поблагодарить коллегу» после встречи"
+          },
+          "messages": {
+            "type": "integer",
+            "title": "Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "period",
+          "status",
+          "status_label",
+          "format",
+          "partner",
+          "meeting_at",
+          "proposed_by_me",
+          "can_message",
+          "ask_met",
+          "my_answer",
+          "can_thank",
+          "messages"
+        ],
+        "title": "CoffeePairOut"
+      },
+      "CoffeePartner": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "fio": {
+            "type": "string",
+            "title": "Fio"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site"
+          },
+          "business_unit": {
+            "type": "string",
+            "title": "Business Unit"
+          },
+          "interests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Interests",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "fio",
+          "business_unit"
+        ],
+        "title": "CoffeePartner"
+      },
+      "CoffeeProfileIn": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "frequency": {
+            "type": "string",
+            "pattern": "^(biweekly|monthly)$",
+            "title": "Frequency",
+            "default": "monthly"
+          },
+          "format": {
+            "type": "string",
+            "pattern": "^(onsite|online)$",
+            "title": "Format",
+            "default": "online"
+          },
+          "interests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Interests",
+            "default": []
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
+          "visibility": {
+            "type": "string",
+            "pattern": "^(all|nobody)$",
+            "title": "Visibility",
+            "default": "all"
+          },
+          "channel": {
+            "type": "string",
+            "pattern": "^(portal|email)$",
+            "title": "Channel",
+            "default": "portal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "CoffeeProfileIn"
+      },
+      "CoffeeProfileOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "frequency": {
+            "type": "string",
+            "title": "Frequency"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "interests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Interests"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
+          "visibility": {
+            "type": "string",
+            "title": "Visibility"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "new_acquaintances": {
+            "type": "integer",
+            "title": "New Acquaintances"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "frequency",
+          "format",
+          "interests",
+          "paused_until",
+          "visibility",
+          "channel",
+          "new_acquaintances"
+        ],
+        "title": "CoffeeProfileOut"
+      },
+      "ComplaintIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 3,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ComplaintIn"
+      },
+      "ComplaintOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "pair_id": {
+            "type": "integer",
+            "title": "Pair Id"
+          },
+          "author_id": {
+            "type": "integer",
+            "title": "Author Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "pair_id",
+          "author_id",
+          "text",
+          "created_at"
+        ],
+        "title": "ComplaintOut"
+      },
       "DepartmentOut": {
         "properties": {
           "id": {
@@ -3520,6 +5946,133 @@
         ],
         "title": "DraftIn"
       },
+      "EmployeeProfile": {
+        "properties": {
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "is_me": {
+            "type": "boolean",
+            "title": "Is Me"
+          },
+          "thanks_by_quarter": {
+            "items": {
+              "$ref": "#/components/schemas/QuarterThanks"
+            },
+            "type": "array",
+            "title": "Thanks By Quarter"
+          },
+          "leader": {
+            "items": {
+              "$ref": "#/components/schemas/LeaderStatusOut"
+            },
+            "type": "array",
+            "title": "Leader"
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance",
+            "description": "Только в своём профиле"
+          },
+          "coffee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileCoffee"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_thank": {
+            "type": "boolean",
+            "title": "Can Thank"
+          },
+          "thank_blocked_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thank Blocked Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employee",
+          "is_me",
+          "thanks_by_quarter",
+          "leader",
+          "can_thank"
+        ],
+        "title": "EmployeeProfile"
+      },
+      "EmployeeShort": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "fio": {
+            "type": "string",
+            "title": "Fio"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site"
+          },
+          "business_unit": {
+            "type": "string",
+            "title": "Business Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "fio",
+          "business_unit"
+        ],
+        "title": "EmployeeShort"
+      },
       "EmptySearchRow": {
         "properties": {
           "query": {
@@ -3569,6 +6122,24 @@
           "service_ids"
         ],
         "title": "FavoritesOrder"
+      },
+      "Flag": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "Flag"
       },
       "FormField": {
         "properties": {
@@ -3843,7 +6414,7 @@
               }
             ],
             "title": "Last Ticket Id",
-            "description": "Для «Повторить» (ФТ-22)"
+            "description": "Для «Повторить»"
           }
         },
         "type": "object",
@@ -3879,6 +6450,23 @@
           "items"
         ],
         "title": "FrequentOut"
+      },
+      "GrainsOut": {
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "title": "Balance"
+          },
+          "history": {
+            "$ref": "#/components/schemas/Page_LedgerOut_"
+          }
+        },
+        "type": "object",
+        "required": [
+          "balance",
+          "history"
+        ],
+        "title": "GrainsOut"
       },
       "HTTPValidationError": {
         "properties": {
@@ -3963,6 +6551,15 @@
           },
           "modules": {
             "$ref": "#/components/schemas/Modules"
+          },
+          "secondary": {
+            "items": {
+              "$ref": "#/components/schemas/SecondaryCard"
+            },
+            "type": "array",
+            "title": "Secondary",
+            "description": "Пусто, если модули признания и кофе выключены",
+            "default": []
           }
         },
         "type": "object",
@@ -3978,6 +6575,186 @@
           "modules"
         ],
         "title": "HomeResponse"
+      },
+      "HrDecision": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "contribution_missing": {
+            "type": "boolean",
+            "title": "Contribution Missing",
+            "description": "Отметка «Вклад не описан» для руководителя",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "HrDecision"
+      },
+      "HrReasonedDecision": {
+        "properties": {
+          "comment": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 3,
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comment"
+        ],
+        "title": "HrReasonedDecision"
+      },
+      "HrThanksOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "reason_label": {
+            "type": "string",
+            "title": "Reason Label"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id"
+          },
+          "coffee_pair_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coffee Pair Id"
+          },
+          "quarter": {
+            "type": "string",
+            "title": "Quarter"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "status_label": {
+            "type": "string",
+            "title": "Status Label"
+          },
+          "hr_comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hr Comment",
+            "description": "Комментарий HR при возврате или отклонении"
+          },
+          "contribution_missing": {
+            "type": "boolean",
+            "title": "Contribution Missing",
+            "default": false
+          },
+          "clarification_requested": {
+            "type": "boolean",
+            "title": "Clarification Requested",
+            "default": false
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released At"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/Flag"
+            },
+            "type": "array",
+            "title": "Flags"
+          },
+          "same_department": {
+            "type": "boolean",
+            "title": "Same Department"
+          },
+          "sender_is_manager": {
+            "type": "boolean",
+            "title": "Sender Is Manager"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sender",
+          "recipient",
+          "reason",
+          "reason_label",
+          "text",
+          "source",
+          "quarter",
+          "status",
+          "status_label",
+          "created_at",
+          "flags",
+          "same_department",
+          "sender_is_manager"
+        ],
+        "title": "HrThanksOut"
       },
       "KbArticleForRag": {
         "properties": {
@@ -4009,6 +6786,85 @@
           "keywords"
         ],
         "title": "KbArticleForRag"
+      },
+      "LeaderStatusOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "period": {
+            "type": "string",
+            "title": "Period"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "period",
+          "label"
+        ],
+        "title": "LeaderStatusOut"
+      },
+      "LedgerOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "amount",
+          "kind",
+          "reason",
+          "created_at"
+        ],
+        "title": "LedgerOut"
       },
       "LoginIn": {
         "properties": {
@@ -4045,6 +6901,122 @@
           "expires_in"
         ],
         "title": "LoginOut"
+      },
+      "ManualGrantIn": {
+        "properties": {
+          "employee_id": {
+            "type": "integer",
+            "title": "Employee Id"
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Amount"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employee_id",
+          "amount",
+          "reason"
+        ],
+        "title": "ManualGrantIn"
+      },
+      "ManualGrantOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "employee",
+          "amount",
+          "reason",
+          "comment",
+          "author",
+          "created_at"
+        ],
+        "title": "ManualGrantOut"
+      },
+      "MatchOut": {
+        "properties": {
+          "pairs": {
+            "type": "integer",
+            "title": "Pairs"
+          },
+          "unmatched": {
+            "type": "integer",
+            "title": "Unmatched"
+          },
+          "expired": {
+            "type": "integer",
+            "title": "Expired"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pairs",
+          "unmatched",
+          "expired"
+        ],
+        "title": "MatchOut"
       },
       "MeOut": {
         "properties": {
@@ -4202,6 +7174,292 @@
         ],
         "title": "MeOut"
       },
+      "MerchItemOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price"
+          },
+          "sizes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sizes"
+          },
+          "stock": {
+            "type": "integer",
+            "title": "Stock"
+          },
+          "in_stock": {
+            "type": "boolean",
+            "title": "In Stock"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "affordable": {
+            "type": "boolean",
+            "title": "Affordable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "price",
+          "sizes",
+          "stock",
+          "in_stock",
+          "image_url",
+          "affordable"
+        ],
+        "title": "MerchItemOut"
+      },
+      "MerchOrderCreated": {
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/MerchOrderOut"
+          },
+          "balance": {
+            "type": "integer",
+            "title": "Balance"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order",
+          "balance",
+          "message"
+        ],
+        "title": "MerchOrderCreated"
+      },
+      "MerchOrderIn": {
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "site": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 2,
+            "title": "Site"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "site"
+        ],
+        "title": "MerchOrderIn"
+      },
+      "MerchOrderOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MerchItemOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "item_name": {
+            "type": "string",
+            "title": "Item Name"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "site": {
+            "type": "string",
+            "title": "Site"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "status_label": {
+            "type": "string",
+            "title": "Status Label"
+          },
+          "employee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeShort"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "item_name",
+          "size",
+          "site",
+          "price",
+          "status",
+          "status_label",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "MerchOrderOut"
+      },
+      "MerchPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "balance": {
+            "type": "integer",
+            "title": "Balance"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sites"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "balance",
+          "sites"
+        ],
+        "title": "MerchPage"
+      },
+      "MerchStatusIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "pattern": "^(ready|issued|cancelled)$",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "MerchStatusIn"
+      },
+      "MetIn": {
+        "properties": {
+          "met": {
+            "type": "boolean",
+            "title": "Met"
+          }
+        },
+        "type": "object",
+        "required": [
+          "met"
+        ],
+        "title": "MetIn"
+      },
       "Modules": {
         "properties": {
           "recognition": {
@@ -4272,6 +7530,126 @@
           "published_at"
         ],
         "title": "NewsOut"
+      },
+      "NominationIn": {
+        "properties": {
+          "employee_id": {
+            "type": "integer",
+            "title": "Employee Id"
+          },
+          "justification": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Justification"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employee_id",
+          "justification"
+        ],
+        "title": "NominationIn"
+      },
+      "NominationOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "quarter": {
+            "type": "string",
+            "title": "Quarter"
+          },
+          "manager": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "justification": {
+            "type": "string",
+            "title": "Justification"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "approver": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "quarter",
+          "manager",
+          "employee",
+          "justification",
+          "status",
+          "approver",
+          "comment",
+          "created_at",
+          "decided_at"
+        ],
+        "title": "NominationOut"
+      },
+      "NominationsIn": {
+        "properties": {
+          "quarter": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-Q[1-4]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quarter"
+          },
+          "nominations": {
+            "items": {
+              "$ref": "#/components/schemas/NominationIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Nominations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nominations"
+        ],
+        "title": "NominationsIn"
       },
       "NotificationOut": {
         "properties": {
@@ -4455,6 +7833,37 @@
         ],
         "title": "OnboardingStep"
       },
+      "Page_ComplaintOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ComplaintOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ComplaintOut]"
+      },
       "Page_FreeFormAdminOut_": {
         "properties": {
           "items": {
@@ -4486,6 +7895,130 @@
         ],
         "title": "Page[FreeFormAdminOut]"
       },
+      "Page_HrThanksOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HrThanksOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[HrThanksOut]"
+      },
+      "Page_LedgerOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[LedgerOut]"
+      },
+      "Page_ManualGrantOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ManualGrantOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ManualGrantOut]"
+      },
+      "Page_MerchOrderOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MerchOrderOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[MerchOrderOut]"
+      },
       "Page_ServiceAdminOut_": {
         "properties": {
           "items": {
@@ -4516,6 +8049,37 @@
           "offset"
         ],
         "title": "Page[ServiceAdminOut]"
+      },
+      "Page_ThanksOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ThanksOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ThanksOut]"
       },
       "Page_TicketShort_": {
         "properties": {
@@ -4694,6 +8258,39 @@
         ],
         "title": "PilotMetrics"
       },
+      "ProfileCoffee": {
+        "properties": {
+          "participant": {
+            "type": "boolean",
+            "title": "Participant"
+          },
+          "new_acquaintances": {
+            "type": "integer",
+            "title": "New Acquaintances",
+            "description": "«Новых знакомств: N»"
+          }
+        },
+        "type": "object",
+        "required": [
+          "participant",
+          "new_acquaintances"
+        ],
+        "title": "ProfileCoffee"
+      },
+      "ProposeTimeIn": {
+        "properties": {
+          "meeting_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Meeting At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_at"
+        ],
+        "title": "ProposeTimeIn"
+      },
       "PushKeys": {
         "properties": {
           "p256dh": {
@@ -4769,6 +8366,67 @@
         ],
         "title": "PushSubscriptionOut"
       },
+      "QuarterCloseOut": {
+        "properties": {
+          "quarter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quarter"
+          },
+          "released": {
+            "type": "integer",
+            "title": "Released"
+          },
+          "credited": {
+            "type": "integer",
+            "title": "Credited"
+          },
+          "recipients": {
+            "type": "integer",
+            "title": "Recipients"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quarter",
+          "released",
+          "credited",
+          "recipients"
+        ],
+        "title": "QuarterCloseOut"
+      },
+      "QuarterThanks": {
+        "properties": {
+          "quarter": {
+            "type": "string",
+            "title": "Quarter"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ThanksOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quarter",
+          "count",
+          "items"
+        ],
+        "title": "QuarterThanks"
+      },
       "RagExport": {
         "properties": {
           "cards": {
@@ -4792,6 +8450,24 @@
           "kb"
         ],
         "title": "RagExport"
+      },
+      "ReasonOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "ReasonOut"
       },
       "ReclassifyIn": {
         "properties": {
@@ -4828,7 +8504,7 @@
           "repeat_of_id"
         ],
         "title": "RepeatPrefill",
-        "description": "«Повторить»: форма услуги с полями прошлой заявки, сотрудник проверяет и отправляет (ФТ-22)."
+        "description": "«Повторить»: форма услуги с полями прошлой заявки, сотрудник проверяет и отправляет."
       },
       "SearchClick": {
         "properties": {
@@ -4893,7 +8569,7 @@
             },
             "type": "array",
             "title": "Popular",
-            "description": "3 популярные услуги при пустой выдаче (ФТ-9)",
+            "description": "3 популярные услуги при пустой выдаче",
             "default": []
           },
           "free_form": {
@@ -4949,7 +8625,7 @@
               }
             ],
             "title": "Matched Term",
-            "description": "Строка «найдено по слову ...» (ФТ-8)"
+            "description": "Строка «найдено по слову ...»"
           }
         },
         "type": "object",
@@ -4960,6 +8636,62 @@
           "exact"
         ],
         "title": "SearchResult"
+      },
+      "SecondaryCard": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "recognition | team | coffee"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "collapsed": {
+            "type": "boolean",
+            "title": "Collapsed",
+            "default": true
+          },
+          "hideable": {
+            "type": "boolean",
+            "title": "Hideable",
+            "default": false
+          },
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BannerAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "title"
+        ],
+        "title": "SecondaryCard",
+        "description": "Карточка второстепенной колонки: признание, команда, кофе. По умолчанию свёрнута."
       },
       "ServiceAdminOut": {
         "properties": {
@@ -5146,12 +8878,12 @@
           "popularity": {
             "type": "number",
             "title": "Popularity",
-            "default": 0
+            "default": 0.0
           },
           "is_top": {
             "type": "boolean",
             "title": "Is Top",
-            "description": "«Часто заказывают» - топ-3 категории (ФТ-14)",
+            "description": "«Часто заказывают» - топ-3 категории",
             "default": false
           }
         },
@@ -5322,12 +9054,12 @@
           "popularity": {
             "type": "number",
             "title": "Popularity",
-            "default": 0
+            "default": 0.0
           },
           "is_top": {
             "type": "boolean",
             "title": "Is Top",
-            "description": "«Часто заказывают» - топ-3 категории (ФТ-14)",
+            "description": "«Часто заказывают» - топ-3 категории",
             "default": false
           },
           "description": {
@@ -5434,8 +9166,8 @@
           },
           "sla_days": {
             "type": "integer",
-            "maximum": 365,
-            "minimum": 0,
+            "maximum": 365.0,
+            "minimum": 0.0,
             "title": "Sla Days",
             "default": 3
           },
@@ -5587,8 +9319,8 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 365,
-                "minimum": 0
+                "maximum": 365.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -5900,7 +9632,7 @@
           "ask_assistant": {
             "type": "boolean",
             "title": "Ask Assistant",
-            "description": "Строка «Спросить помощника» (ФТ-5)",
+            "description": "Строка «Спросить помощника»",
             "default": true
           }
         },
@@ -6049,6 +9781,570 @@
         "type": "object",
         "title": "SynonymPatch"
       },
+      "TeamDashboard": {
+        "properties": {
+          "quarter": {
+            "type": "string",
+            "title": "Quarter"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TeamMemberStat"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Reason"
+          },
+          "by_department": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Department",
+            "description": "Из каких подразделений пришли благодарности"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TeamThanksOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nominations": {
+            "items": {
+              "$ref": "#/components/schemas/NominationOut"
+            },
+            "type": "array",
+            "title": "Nominations"
+          },
+          "leaders_limit": {
+            "type": "integer",
+            "title": "Leaders Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quarter",
+          "department",
+          "total",
+          "members",
+          "by_reason",
+          "by_department",
+          "items",
+          "nominations",
+          "leaders_limit"
+        ],
+        "title": "TeamDashboard"
+      },
+      "TeamMemberStat": {
+        "properties": {
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "thanks": {
+            "type": "integer",
+            "title": "Thanks"
+          },
+          "counted": {
+            "type": "integer",
+            "title": "Counted",
+            "description": "Без отмеченных «Не учитывать при выборе лидеров»"
+          },
+          "leader": {
+            "items": {
+              "$ref": "#/components/schemas/LeaderStatusOut"
+            },
+            "type": "array",
+            "title": "Leader"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employee",
+          "thanks",
+          "counted",
+          "leader"
+        ],
+        "title": "TeamMemberStat"
+      },
+      "TeamThanksOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "reason_label": {
+            "type": "string",
+            "title": "Reason Label"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id"
+          },
+          "coffee_pair_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coffee Pair Id"
+          },
+          "quarter": {
+            "type": "string",
+            "title": "Quarter"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "status_label": {
+            "type": "string",
+            "title": "Status Label"
+          },
+          "hr_comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hr Comment",
+            "description": "Комментарий HR при возврате или отклонении"
+          },
+          "contribution_missing": {
+            "type": "boolean",
+            "title": "Contribution Missing",
+            "default": false
+          },
+          "clarification_requested": {
+            "type": "boolean",
+            "title": "Clarification Requested",
+            "default": false
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released At"
+          },
+          "excluded_from_leaders": {
+            "type": "boolean",
+            "title": "Excluded From Leaders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sender",
+          "recipient",
+          "reason",
+          "reason_label",
+          "text",
+          "source",
+          "quarter",
+          "status",
+          "status_label",
+          "created_at",
+          "excluded_from_leaders"
+        ],
+        "title": "TeamThanksOut"
+      },
+      "ThanksCheckIn": {
+        "properties": {
+          "recipient_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Id",
+            "description": "Можно не указывать, если есть ticket_id или coffee_pair_id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Text",
+            "default": ""
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id",
+            "description": "Из закрытой заявки: получатель - исполнитель"
+          },
+          "coffee_pair_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coffee Pair Id",
+            "description": "После кофе-встречи"
+          }
+        },
+        "type": "object",
+        "title": "ThanksCheckIn"
+      },
+      "ThanksCheckOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "recipient": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeShort"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowed_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonOut"
+            },
+            "type": "array",
+            "title": "Allowed Reasons"
+          },
+          "blocked_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Message",
+            "description": "Например, благодарность внутри департамента"
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Errors",
+            "default": {}
+          },
+          "min_chars": {
+            "type": "integer",
+            "title": "Min Chars"
+          },
+          "remaining_chars": {
+            "type": "integer",
+            "title": "Remaining Chars",
+            "description": "Сколько символов описания осталось до минимума"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint",
+            "default": "Что сделал коллега и какой результат получился"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "allowed_reasons",
+          "min_chars",
+          "remaining_chars"
+        ],
+        "title": "ThanksCheckOut"
+      },
+      "ThanksCreate": {
+        "properties": {
+          "recipient_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Id",
+            "description": "Можно не указывать, если есть ticket_id или coffee_pair_id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Text"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id",
+            "description": "Из закрытой заявки: получатель - исполнитель"
+          },
+          "coffee_pair_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coffee Pair Id",
+            "description": "После кофе-встречи"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "text"
+        ],
+        "title": "ThanksCreate"
+      },
+      "ThanksOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "reason_label": {
+            "type": "string",
+            "title": "Reason Label"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id"
+          },
+          "coffee_pair_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coffee Pair Id"
+          },
+          "quarter": {
+            "type": "string",
+            "title": "Quarter"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "status_label": {
+            "type": "string",
+            "title": "Status Label"
+          },
+          "hr_comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hr Comment",
+            "description": "Комментарий HR при возврате или отклонении"
+          },
+          "contribution_missing": {
+            "type": "boolean",
+            "title": "Contribution Missing",
+            "default": false
+          },
+          "clarification_requested": {
+            "type": "boolean",
+            "title": "Clarification Requested",
+            "default": false
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sender",
+          "recipient",
+          "reason",
+          "reason_label",
+          "text",
+          "source",
+          "quarter",
+          "status",
+          "status_label",
+          "created_at"
+        ],
+        "title": "ThanksOut"
+      },
+      "ThanksUpdate": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ThanksUpdate"
+      },
       "TicketCreate": {
         "properties": {
           "service_id": {
@@ -6080,7 +10376,7 @@
               }
             ],
             "title": "Search Id",
-            "description": "Из какой поисковой выдачи пришли (метрика 8.3)"
+            "description": "Из какой поисковой выдачи пришли"
           },
           "repeat_of_id": {
             "anyOf": [
@@ -6166,7 +10462,7 @@
           "values"
         ],
         "title": "TicketDraft",
-        "description": "Карточка «Создать заявку: услуга, поля» (ФТ-28)."
+        "description": "Карточка «Создать заявку: услуга, поля»."
       },
       "TicketOut": {
         "properties": {
@@ -6350,6 +10646,12 @@
             "type": "array",
             "title": "Attachments",
             "default": []
+          },
+          "can_thank_executor": {
+            "type": "boolean",
+            "title": "Can Thank Executor",
+            "description": "Кнопка «Поблагодарить исполнителя» в выполненной заявке",
+            "default": false
           }
         },
         "type": "object",
@@ -6552,6 +10854,55 @@
           "enabled"
         ],
         "title": "VapidKey"
+      },
+      "YearCandidate": {
+        "properties": {
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "quarters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Quarters"
+          },
+          "is_year_leader": {
+            "type": "boolean",
+            "title": "Is Year Leader"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employee",
+          "quarters",
+          "is_year_leader"
+        ],
+        "title": "YearCandidate"
+      },
+      "YearLeadersIn": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "maximum": 2100.0,
+            "minimum": 2020.0,
+            "title": "Year"
+          },
+          "employee_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Employee Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year",
+          "employee_ids"
+        ],
+        "title": "YearLeadersIn"
       }
     }
   },
@@ -6583,6 +10934,20 @@
     },
     {
       "name": "Отчёты"
+    },
+    {
+      "name": "Признание",
+      "description": "Модуль включается MODULE_RECOGNITION"
+    },
+    {
+      "name": "Мерч"
+    },
+    {
+      "name": "Команда и лидеры"
+    },
+    {
+      "name": "Кофе-встречи",
+      "description": "Модуль включается MODULE_COFFEE"
     },
     {
       "name": "Внутренние вызовы",

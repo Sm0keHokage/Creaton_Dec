@@ -58,13 +58,16 @@ class TicketOut(TicketShort):
     source: str
     history: list[StatusHistoryItem] = []
     attachments: list[AttachmentOut] = []
+    can_thank_executor: bool = Field(
+        False, description="Кнопка «Поблагодарить исполнителя» в выполненной заявке"
+    )
 
 
 class TicketCreate(BaseModel):
     service_id: int
     fields: dict[str, Any] = {}
     attachment_ids: list[uuid.UUID] = []
-    search_id: int | None = Field(None, description="Из какой поисковой выдачи пришли (метрика 8.3)")
+    search_id: int | None = Field(None, description="Из какой поисковой выдачи пришли")
     repeat_of_id: int | None = None
 
 
@@ -87,7 +90,7 @@ class CategorySuggestion(ApiModel):
 
 
 class RepeatPrefill(ApiModel):
-    """«Повторить»: форма услуги с полями прошлой заявки, сотрудник проверяет и отправляет (ФТ-22)."""
+    """«Повторить»: форма услуги с полями прошлой заявки, сотрудник проверяет и отправляет."""
 
     service: ServiceDetail
     fields: dict[str, Any]

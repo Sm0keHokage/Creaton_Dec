@@ -6,8 +6,10 @@ import time
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.domain.search import ClarificationOption
 from portal.models import Service, Synonym
-from portal.search.index import ClarificationOption, SearchIndex, make_doc
+from portal.search.builders import make_doc
+from portal.search.index import SearchIndex
 
 REBUILD_SECONDS = 300
 

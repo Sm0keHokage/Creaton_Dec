@@ -1,4 +1,4 @@
-"""Уведомления в портале и push (МФТ-17...МФТ-20). Push уходит вместе с уведомлением в портале."""
+"""Уведомления в портале и push. Push уходит вместе с уведомлением в портале."""
 
 import logging
 from typing import Any
@@ -6,7 +6,9 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from portal.integrations.push import PushGone, PushTarget, send_push
+from portal.domain.push import PushTarget
+from portal.exceptions import PushGone
+from portal.integrations.push import send_push
 from portal.models import Notification, PushSubscription, UserSettings
 from portal.services.profile import DEFAULT_PREFS
 
@@ -30,7 +32,7 @@ async def notify(
     url: str | None = None,
     payload: dict[str, Any] | None = None,
 ) -> Notification:
-    """Уведомление в портале создаётся всегда; push - если тип включён в настройках (МФТ-19).
+    """Уведомление в портале создаётся всегда; push - если тип включён в настройках.
 
     Коммит делает вызывающий код, push отправляется после коммита через send_pending_push.
     """

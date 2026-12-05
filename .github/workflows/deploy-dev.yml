@@ -1,9 +1,16 @@
 name: Deploy dev
 
+# Push в dev: проверки всех проектов (ci.yml), затем выкладка на демо-стенд и запуск deploy.sh,
+# который поднимает фронтенд, бэкенд и ai-gateway общим docker-compose.yml.
 on:
   push:
     branches: [dev]
   workflow_dispatch:
+    inputs:
+      skip_checks:
+        description: "Выложить без проверок"
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-dev
@@ -16,9 +23,15 @@ env:
   DEPLOY_PATH: /srv/creaton_dec
 
 jobs:
+  checks:
+    if: ${{ !inputs.skip_checks }}
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: checks
+    if: ${{ always() && (needs.checks.result == 'success' || needs.checks.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,17 +51,25 @@ jobs:
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
+        # Без --delete: .env и данные на сервере не трогаются
         run: |
           rsync -az \
-            --exclude '.git' --exclude '.github' \
+            --exclude '.git' --exclude '.github' --exclude '.env' \
+            --exclude 'node_modules' --exclude 'dist' --exclude '__pycache__' \
             -e "ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
             ./ "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
 
-      - name: Run deploy.sh (if present)
+      - name: Run deploy.sh
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            "$SSH_USER@$SSH_HOST" \
-            "cd '$DEPLOY_PATH' && if [ -f deploy.sh ]; then bash deploy.sh; else echo 'deploy.sh not found, files synced only'; fi"
+            "$SSH_USER@$SSH_HOST" "cd '$DEPLOY_PATH' && bash deploy.sh"
+
+      - name: Smoke check
+        run: |
+          for url in https://creaton-dec.duckdns.org/api/docs https://creaton-dec.duckdns.org/; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url")
+            echo "$url -> $code"
+          done

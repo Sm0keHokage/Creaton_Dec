@@ -1,32 +1,13 @@
-"""Итоговый порядок выдачи (ФТ-7).
+"""Итоговый порядок выдачи.
 
 Оценка = w_rel × Релевантность + w_pop × Популярность + w_hist × Личная история.
 Популярность = ln(1 + обращений за год) / ln(1 + максимум по каталогу).
-Финансовые услуги поднимаются в топ только для финансовой функции (ФТ-17).
+Финансовые услуги поднимаются в топ только для финансовой функции.
 """
 
 import math
-from dataclasses import dataclass
 
-from portal.search.index import Hit
-
-
-@dataclass(frozen=True)
-class Weights:
-    relevance: float = 0.6
-    popularity: float = 0.3
-    history: float = 0.1
-
-
-@dataclass
-class RankedHit:
-    service_id: int
-    relevance: float
-    popularity: float
-    history: float
-    score: float
-    exact: bool
-    matched_term: str | None
+from portal.domain.search import Hit, RankedHit, Weights
 
 
 def popularity_from_counts(counts: dict[int, int]) -> dict[int, float]:
