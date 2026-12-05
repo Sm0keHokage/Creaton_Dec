@@ -16,7 +16,8 @@ export type NavItem = {
 }
 
 export const desktopNav: NavItem[] = [
-  { to: routes.catalog, label: 'Каталог', icon: 'catalog' },
+  { to: routes.home, label: 'Главная', icon: 'home' },
+  { to: routes.catalog, label: 'Каталог услуг', icon: 'catalog' },
   { to: routes.tickets, label: 'Мои заявки', icon: 'tickets' },
   { to: routes.thanks, label: 'Признание', icon: 'thanks' },
 ]
