@@ -37,6 +37,30 @@ log = logging.getLogger(__name__)
 
 PROFILE_FIELDS = ["fio", "phone", "department", "business_unit"]
 MAIN_MENU = BotButton(label="Главное меню", action="start")
+
+# Нажатия меню не должны попадать в текст заявки: это навигация, а не вопрос.
+MENU_TEXTS = {
+    "мои заявки",
+    "создать заявку",
+    "справки",
+    "контакты",
+    "позвать оператора",
+    "главное меню",
+    "назад",
+    "да",
+    "нет",
+    "это помогло",
+    "не помогло",
+    "оформить заявку своими словами",
+    "оформить заявку",
+    "повторить",
+    "на главную",
+    "открыть в портале",
+}
+GREETING_RE = re.compile(
+    r"^(привет|здравствуйте|добрый день|добрый вечер|хай|hello)[\s!,.-]+",
+    re.IGNORECASE,
+)
 # Короткие реплики не ищем по каталогу: иначе «привет» получает «не нашёл услугу»
 GREETINGS = {
     "привет",
@@ -566,12 +590,55 @@ async def confirm(
     )
 
 
-def dialog_text(history: list[dict[str, str]], extra: str | None = None) -> str:
-    parts = [h["text"] for h in history if h.get("role") == "user" and h.get("text")]
-    if extra:
-        parts.append(extra)
-    return "\n".join(parts).strip()
+def _clean_dialog_line(value: str) -> str:
+    return " ".join(value.split()).strip(" -—.,")
 
+
+def _is_menu_line(value: str) -> bool:
+    key = value.lower().strip(" .,!?:;—-")
+    return key in MENU_TEXTS or key.startswith("источник:")
+
+
+def dialog_text(history: list[dict[str, str]], extra: str | None = None) -> str:
+    """Только содержательные реплики сотрудника: без кнопок меню, приветствий и повторов.
+
+    Если вопрос разбили на несколько сообщений, продолжения приклеиваются к предыдущей строке:
+    «не работает» + «принтер» -> «не работает принтер».
+    """
+    raw: list[str] = []
+    for item in history:
+        if item.get("role") != "user":
+            continue
+        line = _clean_dialog_line(item.get("text") or "")
+        if line and not _is_menu_line(line):
+            raw.append(line)
+    if extra:
+        line = _clean_dialog_line(extra)
+        if line and not _is_menu_line(line):
+            raw.append(line)
+
+    cleaned: list[str] = []
+    for line in raw:
+        line = GREETING_RE.sub("", line, count=1).strip(" ,!.-")
+        if len(line) >= 2:
+            cleaned.append(line)
+
+    unique: list[str] = []
+    seen: set[str] = set()
+    for line in cleaned:
+        key = line.lower().rstrip(" .!?")
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(line)
+
+    merged: list[str] = []
+    for line in unique:
+        if merged and (line[0].islower() or merged[-1].endswith((":", ",", "—", "-"))):
+            merged[-1] = f"{merged[-1]} {line}"
+        else:
+            merged.append(line)
+    return "\n".join(merged).strip()
 
 async def feedback(
     session: AsyncSession,
@@ -606,13 +673,14 @@ async def free_form_from_dialog(
     suggested_category_id: int | None = None,
 ) -> BotReply:
     body = dialog_text(history, text)
-    if len(body) < 3:
+    compact = " ".join(body.split())
+    if len(compact) < 3:
         return BotReply(messages=[BotMessage(text="Опишите, пожалуйста, что случилось.")])
-    first_line = body.splitlines()[0][:200]
+    title = compact[:120]
     ticket = await create_free_form(
         session,
         user,
-        first_line,
+        title,
         body,
         search_id=await _journal_row(session, user),
         source="bot",
@@ -641,10 +709,11 @@ async def operator(
     await log_event(session, user, "operator", {"messages": len(history)})
     await session.commit()
     body = dialog_text(history, text) or "Сотрудник позвал оператора из Помощника"
+    title = " ".join(body.split())[:120]
     ticket = await create_free_form(
         session,
         user,
-        body.splitlines()[0][:200],
+        title,
         body,
         search_id=await _journal_row(session, user),
         source="bot_operator",

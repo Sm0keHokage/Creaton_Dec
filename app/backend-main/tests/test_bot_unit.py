@@ -227,3 +227,27 @@ async def test_smalltalk_does_not_search_catalog():
     assert strip_greeting("Привет, не работает принтер") == "не работает принтер"
     assert strip_greeting("Добрый день! нужна справка") == "нужна справка"
     assert strip_greeting("привет") == "привет"
+
+
+def test_dialog_text_skips_menu_and_dedupes():
+    from portal.services.bot import dialog_text
+
+    history = [
+        {"role": "user", "text": "Мои заявки"},
+        {"role": "bot", "text": "Ваши последние заявки"},
+        {"role": "user", "text": "Справки"},
+        {"role": "user", "text": "привет кто написал Евгения Онегина?"},
+        {"role": "user", "text": "кто написал Евгения Онегина?"},
+        {"role": "user", "text": "Позвать оператора"},
+    ]
+    assert dialog_text(history) == "кто написал Евгения Онегина?"
+
+
+def test_dialog_text_merges_split_question():
+    from portal.services.bot import dialog_text
+
+    history = [
+        {"role": "user", "text": "не работает"},
+        {"role": "user", "text": "принтер в 63 корпусе"},
+    ]
+    assert dialog_text(history) == "не работает принтер в 63 корпусе"

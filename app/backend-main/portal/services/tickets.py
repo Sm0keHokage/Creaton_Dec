@@ -433,8 +433,20 @@ async def create_free_form(
     source: str = "portal",
     suggested_category_id: int | None = None,
 ) -> Ticket:
-    """Свободная форма: уходит на 1-ю линию с предложенной категорией."""
-    suggested = await suggest_category(session, f"{text} {description or ''}", suggested_category_id)
+    """Свободная форма: уходит на 1-ю линию с предложенной категорией.
+
+    В карточке заголовок и описание не должны дублироваться: если описание начинается
+    с заголовка, сохраняем только его продолжение.
+    """
+    full_description = (description or "").strip() or text
+    if not full_description.startswith(text):
+        full_description = f"{text}\n\n{full_description}" if full_description else text
+    if full_description.startswith(text):
+        remainder = full_description[len(text) :].strip(" \n—-")
+    else:
+        remainder = full_description
+    stored_description = remainder or None
+    suggested = await suggest_category(session, full_description, suggested_category_id)
     chosen = await session.get(Category, category_id) if category_id else suggested
     if category_id and chosen is None:
         raise TicketError(400, "Категория не найдена")
@@ -467,7 +479,7 @@ async def create_free_form(
         status=created.status,
         fields={},
         query_text=text,
-        description=description,
+        description=stored_description,
         urgency=urgency,
         is_free_form=True,
         source=source,

@@ -60,7 +60,11 @@ function ticketCard(ticket: TicketShort): Incoming {
 function fromReply(reply: BotReply): Incoming[] {
   const items: Incoming[] = reply.messages.map((message) => ({
     type: 'ruta',
-    text: message.source?.title ? `${message.text}\nИсточник: ${message.source.title}` : message.text,
+    // «Источник: Мои заявки» на кнопках меню выглядит как мусор: подпись нужна только для статей базы знаний.
+    text:
+      message.source?.title && message.source.type === 'kb'
+        ? `${message.text}\nИсточник: ${message.source.title}`
+        : message.text,
   }))
   const draftActions = reply.draft
     ? reply.buttons.filter((button) => button.action === 'confirm' || button.action === 'edit')
