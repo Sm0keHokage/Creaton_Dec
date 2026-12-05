@@ -227,7 +227,7 @@ export function HomePage() {
             spotlight={currentStep?.target === 'search'}
           />
 
-          {data.banners.map((banner) => (
+          {data.banners.filter((banner) => banner.kind !== 'waiting').map((banner) => (
             <Banner
               key={banner.key}
               banner={banner}
@@ -731,6 +731,7 @@ function Favorites({
           ) : null}
         </div>
       )}
+      {!editing && shown.length > 0 ? <p className="mt-3 text-xs text-muted">Меняйте порядок перетаскиванием.</p> : null}
     </section>
   )
 }

@@ -233,7 +233,12 @@ async def build_home(session: AsyncSession, user: CurrentUser) -> HomeResponse:
             basis=freq.basis,
             caption=freq.caption,
             items=[
-                FrequentItemOut(service=i.service, count=i.count, last_ticket_id=i.last_ticket_id)
+                FrequentItemOut(
+                    service=i.service,
+                    count=i.count,
+                    last_ticket_id=i.last_ticket_id,
+                    last_at=i.last_at,
+                )
                 for i in freq.items
             ],
         ),
