@@ -67,8 +67,8 @@ export function removeFavorite(serviceId: number) {
   return api<ServiceCard[]>(`/favorites/${serviceId}`, { method: 'DELETE' })
 }
 
-export function search(q: string) {
-  return api<SearchResponse>(`/search${query({ q })}`)
+export function search(q: string, sort: 'relevance' | 'popular' = 'relevance') {
+  return api<SearchResponse>(`/search${query({ q, sort })}`)
 }
 
 export function suggest(q: string) {
@@ -100,7 +100,14 @@ export function createTicket(body: {
   return api<TicketCreated>('/tickets', { method: 'POST', body: JSON.stringify(body) })
 }
 
-export function createFreeForm(body: { text: string; description?: string; urgency?: 'normal' | 'high' }) {
+export function createFreeForm(body: {
+  text: string
+  description?: string
+  urgency?: 'normal' | 'high'
+  category_id?: number | null
+  attachment_ids?: string[]
+  search_id?: number | null
+}) {
   return api<TicketCreated>('/tickets/free-form', { method: 'POST', body: JSON.stringify(body) })
 }
 
