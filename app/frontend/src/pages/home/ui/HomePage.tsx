@@ -480,7 +480,7 @@ function Favorites({
               key={service.id}
               to={routes.service(String(service.id))}
               className={[
-                'relative flex min-h-[108px] flex-col rounded-card border p-3 hover:border-brand/40',
+                'relative flex h-[132px] flex-col overflow-hidden rounded-card border p-3 hover:border-brand/40',
                 service.id === highlightId ? 'border-brand ring-2 ring-brand' : 'border-[#E6EEEb]',
               ].join(' ')}
             >
@@ -499,11 +499,13 @@ function Favorites({
               <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand">
                 <CategoryGlyph id={service.category.code} className="size-4" />
               </span>
-              <span className="mt-3 text-sm leading-tight font-medium">{service.name}</span>
+              <span className="mt-3 line-clamp-3 text-sm leading-tight font-medium" title={service.name}>
+                {service.name}
+              </span>
             </Link>
           ))}
           {items.length < favoriteLimit ? (
-            <Link to={routes.catalog} className="flex min-h-[108px] flex-col items-center justify-center gap-1 rounded-card border border-dashed border-[#C5D2CD] text-sm text-muted">
+            <Link to={routes.catalog} className="flex h-[132px] flex-col items-center justify-center gap-1 rounded-card border border-dashed border-[#C5D2CD] text-sm text-muted">
               <Plus className="size-4" aria-hidden="true" />
               Добавить
             </Link>
