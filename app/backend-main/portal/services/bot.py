@@ -493,6 +493,15 @@ async def message(
                 reply = await _draft_reply(session, user, service, result)
             await session.commit()
             return reply
+    if result.kind == "choose" and result.question:
+        reply.messages.append(BotMessage(text=result.question))
+        for item in result.candidates[:3]:
+            service = await session.get(Service, item["service_id"])
+            if _available(service, user):
+                reply.buttons.append(BotButton(label=service.name, service_id=service.id))
+        if reply.buttons:
+            await session.commit()
+            return reply
     if result.kind == "answer" and result.answer:
         source = result.source or {}
         reply.messages.append(

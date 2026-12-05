@@ -269,3 +269,26 @@ async def test_gateway_error_is_raised():
     client = GatewayRagClient(index, candidates, kb, 0.5, gateway, "local_rag")
     with pytest.raises(GatewayError, match="502"):
         await client.assist(AssistRequest("справка 2ндфл", [], PROFILE))
+
+
+async def test_ambiguous_subject_returns_choice():
+    """Если несколько услуг про принтер, ассистент спрашивает вариант, а не уходит в free_form."""
+    ids, client, _ = client_for(
+        lambda body: answer(
+            intent="choose",
+            service_id=FREE_FORM_ID,
+            options=[
+                str(ids["broken_printer"]),
+                str(ids["tech_cartridge"]),
+                str(ids["tech_printer_connect"]),
+            ],
+            question="Что именно с принтером?",
+        )
+    )
+    result = await client.assist(AssistRequest("с принтером проблема", [], PROFILE))
+    assert result.kind == "choose" and result.question == "Что именно с принтером?"
+    assert [item["service_id"] for item in result.candidates] == [
+        ids["broken_printer"],
+        ids["tech_cartridge"],
+        ids["tech_printer_connect"],
+    ]

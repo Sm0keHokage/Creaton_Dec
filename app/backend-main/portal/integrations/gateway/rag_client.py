@@ -223,7 +223,8 @@ class GatewayRagClient(StubRagClient):
             answer["service_id"],
         )
         result = self._result(answer, text, hits, candidates, articles, request.auto_fields)
-        result.candidates = self._shown(hits)
+        if result.kind != "choose":
+            result.candidates = self._shown(hits)
         result.meta = {**meta, "intent": answer["intent"]}
         return result
 
@@ -236,6 +237,15 @@ class GatewayRagClient(StubRagClient):
         articles: list[KbArticle],
         auto_fields: list[str],
     ) -> AssistResult:
+        if answer["intent"] == "choose":
+            by_id = {str(c.service_id): c for c in candidates}
+            options = [by_id[item] for item in answer.get("options") or [] if item in by_id]
+            if len(options) >= 2:
+                return AssistResult(
+                    kind="choose",
+                    question=str(answer.get("question") or "Уточните, что именно случилось?"),
+                    candidates=[{"service_id": option.service_id, "relevance": 1.0} for option in options],
+                )
         if answer["intent"] == "question":
             if answer["source_id"] != NO_SOURCE_ID:
                 article = next(a for a in articles if str(a.id) == answer["source_id"])

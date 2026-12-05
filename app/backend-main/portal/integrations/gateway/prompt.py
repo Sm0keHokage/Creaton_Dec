@@ -63,8 +63,13 @@ def build_response_schema(cards: list[dict[str, Any]], kb: list[dict[str, Any]])
     return {
         "type": "object",
         "properties": {
-            "intent": {"type": "string", "enum": ["request", "question"]},
+            "intent": {"type": "string", "enum": ["request", "question", "choose"]},
             "service_id": {"type": "string", "enum": service_ids},
+            "options": {
+                "type": "array",
+                "items": {"type": "string", "enum": service_ids},
+                "maxItems": 3,
+            },
             "filled_fields": {
                 "type": "array",
                 "items": {
@@ -82,6 +87,7 @@ def build_response_schema(cards: list[dict[str, Any]], kb: list[dict[str, Any]])
         "required": [
             "intent",
             "service_id",
+            "options",
             "filled_fields",
             "missing_fields",
             "question",
@@ -167,8 +173,17 @@ def check_answer(answer: Any, cards: list[dict[str, Any]], kb: list[dict[str, An
         problems.append(f"service_id {service_id!r} нет среди кандидатов")
     if answer.get("source_id") not in {a["id"] for a in kb} | {NO_SOURCE_ID}:
         problems.append(f"source_id {answer.get('source_id')!r} нет среди статей")
-    if answer.get("intent") not in {"request", "question"}:
-        problems.append(f"неизвестный intent {answer.get('intent')!r}")
+    intent = answer.get("intent")
+    if intent not in {"request", "question", "choose"}:
+        problems.append(f"неизвестный intent {intent!r}")
+    if intent == "choose":
+        options = answer.get("options") or []
+        if not isinstance(options, list) or not 2 <= len(options) <= 3:
+            problems.append("для выбора услуги нужно 2–3 варианта")
+        elif any(option not in cards_by_id for option in options):
+            problems.append("вариант выбора не из карточек")
+        if not str(answer.get("question") or "").strip():
+            problems.append("для выбора услуги нужен вопрос")
     filled = answer.get("filled_fields", [])
     if not isinstance(filled, list):
         problems.append("filled_fields не список")
