@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { ChevronDown, ChevronRight, Coffee, Plus, Search, Sprout, Star, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, Coffee, Plus, Search, Sprout, Star, Users, X } from 'lucide-react'
 import ruta from '@/shared/assets/ruta.png'
 import { errorText } from '@/shared/api/client.ts'
-import { addFavorite, home, patchSettings, removeFavorite, suggest } from '@/shared/api/portal.ts'
-import type { HomeBanner, HomeResponse, ServiceCard, SuggestResponse, TicketShort } from '@/shared/api/types.ts'
+import { addFavorite, home, patchSettings, removeFavorite, reorderFavorites, suggest } from '@/shared/api/portal.ts'
+import type { HomeBanner, HomeResponse, SecondaryCard, ServiceCard, SuggestResponse, TicketShort } from '@/shared/api/types.ts'
 import { routes } from '@/shared/config/routes.ts'
 import { useAssistant } from '@/features/assistant/model.ts'
 import { givenName, useSession } from '@/features/session/model.ts'
@@ -31,6 +31,8 @@ export function HomePage() {
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [hints, setHints] = useState<SuggestResponse | null>(null)
+  const [highlightId, setHighlightId] = useState<number | null>(null)
+  const [favoriteNote, setFavoriteNote] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -71,7 +73,7 @@ export function HomePage() {
 
   const suggestions = query.trim().length >= 2 ? hints : null
   const currentStep = data?.onboarding.steps[step ?? -1]
-  const showSide = Boolean(me?.is_manager || data?.modules.recognition || data?.modules.coffee)
+  const showSide = (data?.secondary?.length ?? 0) > 0
 
   function openSearch(value: string) {
     const next = value.trim()
@@ -84,7 +86,18 @@ export function HomePage() {
   }
 
   async function pinFavorite(serviceId: number) {
-    const list = await addFavorite(serviceId)
+    try {
+      const list = await addFavorite(serviceId)
+      setHighlightId(serviceId)
+      setFavoriteNote(null)
+      setData((current) => (current ? { ...current, favorites: list } : current))
+    } catch (reason) {
+      setFavoriteNote(errorText(reason))
+    }
+  }
+
+  async function saveFavoriteOrder(serviceIds: number[]) {
+    const list = await reorderFavorites(serviceIds)
     setData((current) => (current ? { ...current, favorites: list } : current))
   }
 
@@ -126,16 +139,17 @@ export function HomePage() {
           }}
           spotlight={currentStep?.target === 'search'}
         />
-        {showSide ? (
-          <SideColumn manager={me.is_manager} recognition={data.modules.recognition} coffee={data.modules.coffee} />
-        ) : null}
+        {showSide ? <SideColumn cards={data.secondary ?? []} /> : null}
       </div>
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Favorites
           items={data.favorites}
           spotlight={currentStep?.target === 'favorites'}
+          highlightId={highlightId}
+          note={favoriteNote}
           onRemove={(id) => void dropFavorite(id)}
+          onSaveOrder={(ids) => saveFavoriteOrder(ids)}
         />
         <Frequent data={data} />
       </div>
@@ -313,32 +327,31 @@ function Hero({
   )
 }
 
-function SideColumn({ manager, recognition, coffee }: { manager: boolean; recognition: boolean; coffee: boolean }) {
+function SideColumn({ cards }: { cards: SecondaryCard[] }) {
   return (
     <div className="flex flex-col gap-3">
-      {manager ? (
-        <section className="rounded-panel bg-white p-4 shadow-card">
-          <div className="text-sm font-medium">Команда</div>
-          <p className="mt-1 text-xs leading-snug text-muted">Заявки и признание сотрудников, которыми вы руководите.</p>
-          <Link to={routes.team} className="mt-3 flex h-10 items-center justify-center rounded-control border border-line text-sm font-medium hover:bg-canvas">
-            Открыть дашборд
-          </Link>
-        </section>
-      ) : null}
-      {recognition ? (
-        <FoldCard title="Признание" text="Благодарности коллег и гранулы" icon={<Sprout className="size-4 text-brand" aria-hidden="true" />}>
-          <Link to={routes.thanks} className="text-sm font-medium text-brand">
-            Открыть программу
-          </Link>
+      {cards.map((card) => (
+        <FoldCard
+          key={card.key}
+          title={card.kind === 'recognition' ? 'Признание' : card.kind === 'team' ? 'Команда' : card.title}
+          text={card.kind === 'team' ? card.title.replace(/^Команда:\s*/, '') : (card.text ?? '')}
+          icon={
+            card.kind === 'coffee' ? (
+              <Coffee className="size-4 text-[#C2410C]" aria-hidden="true" />
+            ) : card.kind === 'team' ? (
+              <Users className="size-4 text-brand" aria-hidden="true" />
+            ) : (
+              <Sprout className="size-4 text-brand" aria-hidden="true" />
+            )
+          }
+        >
+          {card.action?.url ? (
+            <Link to={card.action.url} className="text-sm font-medium text-brand">
+              {card.action.label}
+            </Link>
+          ) : null}
         </FoldCard>
-      ) : null}
-      {coffee ? (
-        <FoldCard title="Кофе с коллегой" text="Знакомства с коллегами из других подразделений" icon={<Coffee className="size-4 text-[#C2410C]" aria-hidden="true" />}>
-          <Link to={routes.coffee} className="text-sm font-medium text-brand">
-            Настроить участие
-          </Link>
-        </FoldCard>
-      ) : null}
+      ))}
     </div>
   )
 }
@@ -360,13 +373,70 @@ function FoldCard({ title, text, icon, children }: { title: string; text: string
   )
 }
 
-function Favorites({ items, spotlight, onRemove }: { items: ServiceCard[]; spotlight: boolean; onRemove: (serviceId: number) => void }) {
+function Favorites({
+  items,
+  spotlight,
+  highlightId,
+  note,
+  onRemove,
+  onSaveOrder,
+}: {
+  items: ServiceCard[]
+  spotlight: boolean
+  highlightId: number | null
+  note: string | null
+  onRemove: (serviceId: number) => void
+  onSaveOrder: (serviceIds: number[]) => Promise<void>
+}) {
+  const [editing, setEditing] = useState(false)
+  const [order, setOrder] = useState<ServiceCard[]>(items)
+  const [saving, setSaving] = useState(false)
+  const shown = editing ? order.filter((service) => items.some((item) => item.id === service.id)) : items
+
+  function startEdit() {
+    setOrder(items)
+    setEditing(true)
+  }
+
+  function move(index: number, direction: -1 | 1) {
+    const next = [...shown]
+    const target = index + direction
+    if (target < 0 || target >= next.length) return
+    const [item] = next.splice(index, 1)
+    next.splice(target, 0, item)
+    setOrder(next)
+  }
+
+  async function finish() {
+    setSaving(true)
+    try {
+      await onSaveOrder(shown.map((service) => service.id))
+      setEditing(false)
+    } catch {
+      setSaving(false)
+      return
+    }
+    setSaving(false)
+  }
+
   return (
     <section className={['rounded-panel bg-white p-4 shadow-card xl:p-5', spotlight ? 'relative z-50' : ''].join(' ')}>
-      <h2 className="mb-4 text-base font-bold">
-        Избранное <span className="font-normal text-muted">{items.length} из {favoriteLimit}</span>
-      </h2>
-      {items.length === 0 ? (
+      <div className="mb-4 flex items-baseline justify-between gap-3">
+        <h2 className="text-base font-bold">
+          Избранное <span className="font-normal text-muted">{items.length} из {favoriteLimit}</span>
+        </h2>
+        {editing ? (
+          <button type="button" onClick={() => void finish()} disabled={saving} className="text-sm font-medium text-brand">
+            {saving ? 'Сохраняем…' : 'Готово'}
+          </button>
+        ) : items.length > 0 ? (
+          <button type="button" onClick={startEdit} className="text-sm font-medium text-brand">
+            Настроить
+          </button>
+        ) : null}
+      </div>
+      {note ? <p className="mb-3 rounded-card bg-waiting px-3 py-2 text-sm text-[#9A3412]">{note}</p> : null}
+      {shown.length === 0 ? (
         <div className="flex gap-4">
           <Link to={routes.catalog} className="flex h-[108px] w-[108px] shrink-0 flex-col items-center justify-center gap-1 rounded-card border border-dashed border-[#C5D2CD] text-sm text-muted">
             <Plus className="size-4" aria-hidden="true" />
@@ -374,10 +444,46 @@ function Favorites({ items, spotlight, onRemove }: { items: ServiceCard[]; spotl
           </Link>
           <p className="self-center text-sm leading-relaxed text-muted">Нажмите на звезду у любой услуги в поиске или каталоге — она появится здесь.</p>
         </div>
+      ) : editing ? (
+        <div>
+          <ul className="flex flex-col gap-2">
+            {shown.map((service, index) => (
+              <li key={service.id} className="flex items-center gap-2 rounded-card border border-line px-2 py-2">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
+                  <CategoryGlyph id={service.category.code} className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{service.name}</span>
+                <button type="button" aria-label="Выше" disabled={index === 0} onClick={() => move(index, -1)} className="grid size-8 place-items-center text-muted disabled:opacity-30">
+                  <ChevronUp className="size-4" aria-hidden="true" />
+                </button>
+                <button type="button" aria-label="Ниже" disabled={index === shown.length - 1} onClick={() => move(index, 1)} className="grid size-8 place-items-center text-muted disabled:opacity-30">
+                  <ChevronDown className="size-4" aria-hidden="true" />
+                </button>
+                <button type="button" onClick={() => onRemove(service.id)} className="text-sm font-medium text-[#C2410C]">
+                  Убрать
+                </button>
+              </li>
+            ))}
+          </ul>
+          {items.length >= favoriteLimit ? (
+            <p className="mt-3 text-sm text-[#9A3412]">Освободите одно место, чтобы сохранить новую услугу. Сейчас {favoriteLimit} из {favoriteLimit}.</p>
+          ) : (
+            <Link to={routes.catalog} className="mt-3 inline-flex h-10 items-center rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
+              Добавить услугу
+            </Link>
+          )}
+        </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {items.map((service) => (
-            <Link key={service.id} to={routes.service(String(service.id))} className="relative flex min-h-[108px] flex-col rounded-card border border-[#E6EEEb] p-3 hover:border-brand/40">
+          {shown.map((service) => (
+            <Link
+              key={service.id}
+              to={routes.service(String(service.id))}
+              className={[
+                'relative flex min-h-[108px] flex-col rounded-card border p-3 hover:border-brand/40',
+                service.id === highlightId ? 'border-brand ring-2 ring-brand' : 'border-[#E6EEEb]',
+              ].join(' ')}
+            >
               <button
                 type="button"
                 aria-label={`Убрать «${service.name}» из избранного`}
@@ -408,29 +514,42 @@ function Favorites({ items, spotlight, onRemove }: { items: ServiceCard[]; spotl
   )
 }
 
+function timesLabel(count: number) {
+  const mod10 = count % 10
+  const mod100 = count % 100
+  if (mod10 === 1 && mod100 !== 11) return `${count} раз`
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} раза`
+  return `${count} раз`
+}
+
 function Frequent({ data }: { data: HomeResponse }) {
   return (
     <section className="rounded-panel bg-white p-4 shadow-card xl:p-5">
-      <h2 className="text-base font-bold">{data.frequent.caption}</h2>
-      <ul className="mt-2">
-        {data.frequent.items.map((item) => (
-          <li key={item.service.id} className="flex items-center gap-3 border-b border-line/80 py-3 last:border-b-0">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
-              <CategoryGlyph id={item.service.category.code} className="size-4" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">{item.service.name}</span>
-              <span className="block text-xs text-muted">{item.count > 0 ? `${item.count} за год` : item.service.sla_label}</span>
-            </span>
-            <Link
-              to={item.last_ticket_id ? `${routes.newTicket(String(item.service.id))}?repeat=${item.last_ticket_id}` : routes.newTicket(String(item.service.id))}
-              className="shrink-0 text-sm font-medium text-brand"
-            >
-              {item.last_ticket_id ? 'Повторить' : 'Подать'}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <h2 className="text-base font-bold">Частые запросы</h2>
+      <p className="mt-0.5 text-xs text-muted">{data.frequent.caption}</p>
+      {data.frequent.items.length === 0 ? (
+        <p className="mt-4 text-sm text-muted">Ваших заявок пока нет — показываем то, что чаще заказывают коллеги, когда такие услуги появятся.</p>
+      ) : (
+        <ul className="mt-2">
+          {data.frequent.items.map((item) => (
+            <li key={item.service.id} className="flex items-center gap-3 border-b border-line/80 py-3 last:border-b-0">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                <CategoryGlyph id={item.service.category.code} className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{item.service.name}</span>
+                <span className="block text-xs text-muted">{item.count > 0 ? timesLabel(item.count) : item.service.sla_label}</span>
+              </span>
+              <Link
+                to={item.last_ticket_id ? `${routes.newTicket(String(item.service.id))}?repeat=${item.last_ticket_id}` : routes.newTicket(String(item.service.id))}
+                className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand"
+              >
+                {item.last_ticket_id ? 'Повторить' : 'Подать'}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
@@ -442,8 +561,9 @@ function Tickets({ tickets, activeCount }: { tickets: TicketShort[]; activeCount
         <h2 className="text-base font-bold">
           Мои заявки {activeCount > 0 ? <span className="font-normal text-muted">{activeLabel(activeCount)}</span> : null}
         </h2>
-        <Link to={routes.tickets} className="text-sm font-medium text-brand">
+        <Link to={routes.tickets} className="inline-flex items-center gap-1 text-sm font-medium text-brand">
           Все заявки
+          <ChevronRight className="size-4" aria-hidden="true" />
         </Link>
       </div>
       {tickets.length === 0 ? (
@@ -465,7 +585,9 @@ function Tickets({ tickets, activeCount }: { tickets: TicketShort[]; activeCount
             >
               <div className="min-w-0">
                 <div className="text-sm font-medium">{ticket.title}</div>
-                <div className="mt-0.5 text-xs text-muted">№ {ticket.number ?? ticket.id}</div>
+                <div className="mt-0.5 text-xs text-muted">
+                  № {ticket.number ?? ticket.id} · {new Date(ticket.created_at).toLocaleDateString('ru-RU')}
+                </div>
               </div>
               <div className="flex items-center gap-3">
                 <div className="flex gap-1" aria-hidden="true">
@@ -473,7 +595,9 @@ function Tickets({ tickets, activeCount }: { tickets: TicketShort[]; activeCount
                     <span key={index} className={['h-1.5 w-5 rounded-full', index < ticket.stage.index ? 'bg-brand' : 'bg-line'].join(' ')} />
                   ))}
                 </div>
-                <span className="text-xs whitespace-nowrap text-muted">{ticket.stage.label}</span>
+                <span className="text-xs whitespace-nowrap text-muted">
+                  Этап {ticket.stage.index} из {ticket.stage.total} · {ticket.stage.label}
+                </span>
               </div>
               <div className="flex items-center justify-between gap-3 xl:justify-end">
                 <span className={['text-xs font-medium', ticket.waiting_for_user ? 'text-[#C2410C]' : 'text-brand'].join(' ')}>{ticket.status_label}</span>
@@ -512,12 +636,16 @@ function Banner({ banner, onAction, onClose }: { banner: HomeBanner; onAction: (
         </span>
       )}
       <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-medium tracking-wide text-brand uppercase">
+          {banner.kind === 'waiting' ? 'Заявка' : banner.kind === 'howto' ? 'Как подать' : 'Подсказка'}
+        </p>
         <p className="text-base font-bold">{banner.title}</p>
         {banner.text ? <p className="mt-0.5 text-sm text-muted">{banner.text}</p> : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {banner.action ? (
-          <button type="button" onClick={onAction} className="inline-flex h-10 items-center rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
+          <button type="button" onClick={onAction} className="inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
+            {banner.action.kind === 'add_favorite' ? <Star className="size-4 fill-white" aria-hidden="true" /> : null}
             {banner.action.label}
           </button>
         ) : null}
