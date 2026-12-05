@@ -47,7 +47,8 @@ async def test_empty_searches_without_autoreply_letters(client, as_user):
             "/api/reports/empty-searches", params={"source": "all", "limit": 1000}, headers=admin
         )
     ).json()
-    assert {r["source"] for r in both} == {"search", "autoreply"}
+    # bot - запросы к Помощнику, по которым поиск не нашёл ни одной услуги (журнал ИИ-13)
+    assert {"search", "autoreply"} <= {r["source"] for r in both} <= {"search", "autoreply", "bot"}
     bad = await client.get("/api/reports/empty-searches", params={"source": "mail"}, headers=admin)
     assert bad.status_code == 422
 
@@ -151,3 +152,93 @@ async def test_bot_message_without_start_counts_as_open(client, as_user):
     pilot = (await client.get("/api/reports/pilot", headers=await as_user("sokolov.i"))).json()
     assert 0 < pilot["bot_openers"] <= pilot["portal_users"] <= pilot["employees_active"]
     assert pilot["bot_open_share"] == round(pilot["bot_openers"] / pilot["portal_users"], 4)
+
+
+async def test_corrections_report(client, as_user):
+    """ИИ-13, ИИ-22: услугу исправил сотрудник (поиск или Помощник) или категорию - 1-я линия."""
+    from portal.db import session_factory
+    from portal.models import Employee, SearchLog, Service, Ticket
+
+    t0 = datetime(2002, 6, 3, 9, 0, tzinfo=UTC)
+    async with session_factory()() as session:
+        employee_id = await session.scalar(select(Employee.id).where(Employee.ad_login == "volkov.s"))
+        services = dict(
+            (
+                await session.execute(
+                    select(Service.code, Service).where(Service.code.in_(["hr_ndfl", "hr_182n", "tech_vm"]))
+                )
+            ).all()
+        )
+        ndfl, n182, vm = services["hr_ndfl"], services["hr_182n"], services["tech_vm"]
+
+        def logged(source: str, minutes: int, chosen: int | None, results=(), details=None):
+            return SearchLog(
+                employee_id=employee_id,
+                query=f"запрос {minutes}",
+                normalized_query=f"запрос {minutes}",
+                source=source,
+                results=[{"service_id": sid, "relevance": 0.9} for sid in results],
+                chosen_service_id=chosen,
+                is_empty=False,
+                used_fallback=False,
+                ended_with_ticket=True,
+                details=details or {},
+                created_at=t0 + timedelta(minutes=minutes),
+            )
+
+        rows = [
+            # выбрал вторую подсказку вместо первой - исправление
+            logged("search", 1, n182.id, results=[ndfl.id, n182.id]),
+            # выбрал первую - не исправление
+            logged("search", 2, ndfl.id, results=[ndfl.id, n182.id]),
+            # Помощник предложил услугу, а заявка ушла свободной формой
+            logged(
+                "bot", 3, None, results=[ndfl.id], details={"kind": "clarify", "picked_service_id": ndfl.id}
+            ),
+            # Помощник услугу не выбрал - сравнивать не с чем
+            logged("bot", 4, vm.id, details={"kind": "free_form", "picked_service_id": None}),
+        ]
+        ticket = Ticket(
+            employee_id=employee_id,
+            is_free_form=True,
+            query_text="кофейный автомат не работает",
+            category_id=ndfl.category_id,
+            final_category_id=vm.category_id,
+            source="portal",
+            created_at=t0 + timedelta(minutes=5),
+        )
+        session.add_all([*rows, ticket])
+        await session.commit()
+
+    try:
+        headers = await as_user("ivanov.p")
+        period = {"date_from": "2002-06-01", "date_to": "2002-06-30"}
+        found = (await client.get("/api/reports/corrections", params=period, headers=headers)).json()
+        assert [(r["kind"], r["query"]) for r in found] == [
+            ("first_line", "кофейный автомат не работает"),
+            ("employee", "запрос 3"),
+            ("employee", "запрос 1"),
+        ]
+        first_line, free_form, second = found
+        assert first_line["category_from_id"] == ndfl.category_id
+        assert first_line["category_to_id"] == vm.category_id
+        assert first_line["ticket_id"] == ticket.id
+        assert free_form["source"] == "bot" and free_form["suggested_service_id"] == ndfl.id
+        assert free_form["chosen_service_id"] is None
+        assert second["suggested_service"] == ndfl.name and second["chosen_service_id"] == n182.id
+
+        by_service = await client.get(
+            "/api/reports/corrections", params={**period, "service_id": n182.id}, headers=headers
+        )
+        assert [r["query"] for r in by_service.json()] == ["запрос 1"]
+        by_category = await client.get(
+            "/api/reports/corrections", params={**period, "category_id": vm.category_id}, headers=headers
+        )
+        assert [r["kind"] for r in by_category.json()] == ["first_line"]
+        employee = await as_user("volkov.s")
+        assert (await client.get("/api/reports/corrections", headers=employee)).status_code == 403
+    finally:
+        async with session_factory()() as session:
+            await session.execute(delete(Ticket).where(Ticket.id == ticket.id))
+            await session.execute(delete(SearchLog).where(SearchLog.id.in_([r.id for r in rows])))
+            await session.commit()

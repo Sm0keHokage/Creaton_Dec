@@ -2,6 +2,7 @@
 
 import logging
 from collections import defaultdict
+from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -20,7 +21,7 @@ from portal.schemas.catalog import (
 )
 from portal.seed.catalog_structure import BUSINESS_UNITS
 from portal.services.forms import resolved_fields
-from portal.services.stats import popularity_map, requests_map
+from portal.services.stats import history_values, popularity_map, requests_map
 
 log = logging.getLogger(__name__)
 
@@ -188,9 +189,15 @@ async def category_services(
     )
 
 
-def form_fields(service: Service, user: CurrentUser) -> list[FormField]:
+def form_fields(
+    service: Service, user: CurrentUser, prefill: dict[str, Any] | None = None
+) -> list[FormField]:
+    """prefill - значения из прошлых заявок сотрудника по этой услуге (РК-2): становятся значением
+    по умолчанию, сотрудник подтверждает или меняет их."""
     fields = []
     for item in resolved_fields(service.form_schema or {}, user):
+        if prefill and not item["hidden"] and prefill.get(item["name"]) not in (None, ""):
+            item["default"] = prefill[item["name"]]
         try:
             fields.append(FormField.model_validate(item))
         except ValidationError as exc:
@@ -203,11 +210,12 @@ async def service_detail(session: AsyncSession, user: CurrentUser, service: Serv
     popularity = await popularity_map(session)
     favorites = await favorite_ids(session, user.id)
     card = to_card(service, popularity, favorites, business_unit=user.employee.business_unit)
+    prefill = (await history_values(session, user.id, [service.id])).get(service.id)
     return ServiceDetail(
         **card.model_dump(),
         description=service.description,
         unavailable_reason=None if card.available else unavailable_reason(service),
-        form=form_fields(service, user),
+        form=form_fields(service, user, prefill),
         breadcrumbs=[
             {"title": "Каталог", "path": "/catalog"},
             {"title": service.category.name, "category_id": service.category_id},

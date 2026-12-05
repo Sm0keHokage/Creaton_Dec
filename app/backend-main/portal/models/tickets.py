@@ -107,13 +107,15 @@ class SearchLog(Base):
     )
     query: Mapped[str] = mapped_column(Text)
     normalized_query: Mapped[str] = mapped_column(Text)
-    # search - выдача, autoreply - автоответ на письмо, bot - Помощник
+    # search - выдача, autoreply - автоответ на письмо, bot - Помощник (журнал ассистента, ИИ-13)
     source: Mapped[str] = mapped_column(String(16), default="search")
     results: Mapped[list[Any]] = mapped_column(default=list)
     chosen_service_id: Mapped[int | None] = mapped_column(ForeignKey("service.id", ondelete="SET NULL"))
     is_empty: Mapped[bool] = mapped_column(default=False)
     used_fallback: Mapped[bool] = mapped_column(default=False)
     ended_with_ticket: Mapped[bool] = mapped_column(default=False)
+    # Помощник: kind, picked_service_id - выбор ассистента, mode, provider, model, latency_ms, fallback
+    details: Mapped[dict[str, Any]] = mapped_column(default=dict)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), default=utcnow, index=True)
 
 

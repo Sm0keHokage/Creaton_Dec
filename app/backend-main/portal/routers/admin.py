@@ -19,6 +19,7 @@ from portal.schemas.admin import (
     CategoryIn,
     CategoryPatch,
     ClarificationOptionIn,
+    CorrectionRow,
     EmptySearchRow,
     FormFieldIn,
     FreeFormAdminOut,
@@ -42,6 +43,8 @@ router = APIRouter(prefix="/admin", tags=["Администрирование"])
 
 catalog_admin = require_roles("portal_admin")
 dictionary_admin = require_roles("portal_admin", "first_line")
+# ИИ-21: услуга без 3 примеров формулировок не публикуется - по ним её находят поиск и Помощник
+MIN_EXAMPLES = 3
 
 
 async def audit(
@@ -173,6 +176,14 @@ async def _checked_units(session: AsyncSession, units: list[str] | None) -> list
     return list(dict.fromkeys(units))
 
 
+def _check_examples(examples: list[str]) -> None:
+    if len({e.strip().casefold() for e in examples if e.strip()}) < MIN_EXAMPLES:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Добавьте не меньше {MIN_EXAMPLES} разных примеров формулировок: без них услуга не публикуется",
+        )
+
+
 async def _check_name(session: AsyncSession, name: str, service_id: int | None = None) -> None:
     """Каждая услуга в каталоге один раз (ФТ-13): среди опубликованных названия не повторяются."""
     # Сравнение в Python: lower() в PostgreSQL зависит от локали базы и может не знать кириллицу
@@ -221,6 +232,7 @@ async def create_service(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Категория не найдена")
     if body.is_active:
         await _check_name(session, body.name)
+        _check_examples(body.examples)
     data = body.model_dump()
     data["form_schema"] = _checked_form(body.form_schema, body.external_url)
     data["business_units"] = await _checked_units(session, body.business_units)
@@ -249,6 +261,8 @@ async def patch_service(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Категория не найдена")
     if changes.get("is_active", row.is_active) and ("name" in changes or not row.is_active):
         await _check_name(session, changes.get("name", row.name), row.id)
+    if changes.get("is_active", row.is_active) and ("examples" in changes or not row.is_active):
+        _check_examples(changes.get("examples", row.examples or []))
     external_url = changes.get("external_url", row.external_url)
     if "form_schema" in changes or ("external_url" in changes and not external_url):
         # Внешнюю ссылку убрали - форма становится обычной и получает поля профиля
@@ -520,13 +534,34 @@ async def empty_searches(
     date_from: date | None = None,
     date_to: date | None = None,
     limit: int = Query(100, ge=1, le=1000),
-    source: Literal["search", "autoreply", "all"] = Query(
-        "search", description="search - поиск портала, autoreply - письма без найденной услуги, all - всё"
+    source: Literal["search", "autoreply", "bot", "all"] = Query(
+        "search",
+        description="search - поиск портала, autoreply - письма без найденной услуги, "
+        "bot - запросы к Помощнику без найденных услуг, all - всё",
     ),
     user: CurrentUser = Depends(dictionary_admin),
     session: AsyncSession = Depends(get_session),
 ):
     return await reports.empty_searches(session, date_from, date_to, limit, source)
+
+
+@reports_router.get(
+    "/corrections",
+    response_model=list[CorrectionRow],
+    summary="Журнал исправлений: услугу сменил сотрудник или категорию - 1-я линия (ИИ-13, ИИ-22)",
+)
+async def corrections(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    service_id: int | None = Query(
+        None, description="Предложенная или выбранная услуга; исправления 1-й линии тогда не показываются"
+    ),
+    category_id: int | None = Query(None, description="Категория до или после исправления"),
+    limit: int = Query(200, ge=1, le=1000),
+    user: CurrentUser = Depends(dictionary_admin),
+    session: AsyncSession = Depends(get_session),
+):
+    return await reports.corrections(session, date_from, date_to, service_id, category_id, limit)
 
 
 @reports_router.get(

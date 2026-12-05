@@ -33,8 +33,11 @@ def build_response_schema(cards: List[Dict[str, Any]], kb: List[Dict[str, Any]])
     # Поля - список пар name/value, со словарём строгая схема не получается.
     service_ids = [str(card["id"]) for card in cards] + [FREE_FORM_ID]
     source_ids = [str(article["id"]) for article in kb] + [NO_SOURCE_ID]
+    # Карточка портала отдаёт все поля формы (fields), старый формат - только обязательные
     field_names = sorted({
-        str(name) for card in cards for name in card.get("required_fields", [])
+        str(name)
+        for card in cards
+        for name in card.get("required_fields", []) + [f["name"] for f in card.get("fields", [])]
     })
     field_name_schema: Dict[str, Any] = {"type": "string"}
     if field_names:

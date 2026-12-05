@@ -2,11 +2,15 @@
 
 import asyncio
 import logging
+import time
+from collections.abc import Awaitable
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.config import get_settings
 from portal.domain.rag import AssistCandidate, AssistRequest, AssistResult, KbArticle
 from portal.domain.user import CurrentUser
@@ -16,14 +20,16 @@ from portal.integrations.gateway.rag_client import GatewayRagClient
 from portal.integrations.rag.parsing import field_question
 from portal.integrations.rag.provider import get_http_rag
 from portal.integrations.rag.stub_client import StubRagClient
-from portal.models import BotEvent, BotNode, Category, Service, Ticket
+from portal.models import BotEvent, BotNode, Category, SearchLog, Service, Ticket
 from portal.observability.metrics import RAG_FALLBACKS
 from portal.schemas.bot import BotButton, BotMessage, BotReply, BotSource, DraftField, TicketDraft
 from portal.schemas.catalog import CategoryShort
 from portal.search.holder import get_index, service_synonyms, synonyms_by_service
+from portal.search.text import normalize
 from portal.services.catalog import favorite_ids, sla_label, to_card, visible_for_bu
 from portal.services.forms import resolve_default, validate_fields
-from portal.services.stats import popularity_map
+from portal.services.search import hit_order
+from portal.services.stats import history_values, popularity_map
 from portal.services.tickets import create_free_form, create_ticket, to_short
 
 log = logging.getLogger(__name__)
@@ -34,6 +40,18 @@ FEEDBACK_BUTTONS = [
     BotButton(label="Это помогло", action="helped"),
     BotButton(label="Не помогло", action="not_helped"),
 ]
+# Журнал Помощника (ИИ-13) - строки search_log с этим source
+JOURNAL_SOURCE = "bot"
+JOURNAL_META = (
+    "mode",
+    "provider",
+    "model",
+    "latency_ms",
+    "model_latency_ms",
+    "attempts",
+    "fallback",
+    "intent",
+)
 
 
 async def log_event(
@@ -71,23 +89,32 @@ def _available(service: Service | None, user: CurrentUser) -> bool:
     return service is not None and service.is_active and visible_for_bu(service, user.employee.business_unit)
 
 
+def _assist_fields(service: Service) -> list[dict[str, Any]]:
+    """Поля формы для ассистента: значения по умолчанию вычислены ($last_year - прошлый год), как в форме."""
+    return [
+        {**f, "default": resolve_default(f["default"])} if "default" in f else f
+        for f in _form_fields(service)
+    ]
+
+
 async def _candidates(session: AsyncSession, user: CurrentUser | None) -> dict[int, AssistCandidate]:
-    """Услуги для ассистента. Без сотрудника (проверка из CLI) - все активные, без фильтра по БЕ."""
-    services = (
-        await session.scalars(
-            select(Service).where(Service.is_active.is_(True), Service.external_url.is_(None))
-        )
-    ).all()
+    """Услуги для ассистента, включая карточки-переходы (ИИ-16).
+    Без сотрудника (проверка из CLI) - все активные, без фильтра по БЕ и без истории заявок."""
+    services = (await session.scalars(select(Service).where(Service.is_active.is_(True)))).all()
     by_service = await synonyms_by_service(session)
+    prefill = await history_values(session, user.id) if user is not None else {}
     return {
         s.id: AssistCandidate(
             service_id=s.id,
             name=s.name,
-            form_fields=_form_fields(s),
+            form_fields=_assist_fields(s),
             category=s.category.name,
             # синонимы карточки и словаря, как в своём индексе и выгрузке для rag-service
             synonyms=service_synonyms(s, by_service),
             examples=list(s.examples or []),
+            external=bool(s.external_url),
+            is_finance=s.is_finance,
+            prefill=prefill.get(s.id, {}),
         )
         for s in services
         if user is None or _available(s, user)
@@ -101,30 +128,89 @@ async def _kb(session: AsyncSession) -> list[KbArticle]:
     ]
 
 
+async def _or_stub(
+    call: Awaitable[AssistResult], limit_s: float, stub: StubRagClient, request: AssistRequest, mode: str
+) -> AssistResult:
+    try:
+        result = await asyncio.wait_for(call, timeout=limit_s)
+    except Exception as exc:  # noqa: BLE001
+        # Шлюз, модель или rag-service недоступны: Помощник отвечает по своей базе
+        log.warning("%s assist failed, using stub: %r", mode, exc)
+        RAG_FALLBACKS.labels("assist").inc()
+        result = await stub.assist(request)
+        result.meta["fallback"] = f"{mode}_error"
+        return result
+    result.meta.setdefault("mode", mode)
+    return result
+
+
 async def _assist(session: AsyncSession, user: CurrentUser, request: AssistRequest) -> AssistResult:
     settings = get_settings()
     index, candidates, kb = await get_index(session), await _candidates(session, user), await _kb(session)
-    stub = StubRagClient(index, candidates, kb, settings.search_empty_threshold)
+    order = await hit_order(session, user, {sid for sid, c in candidates.items() if c.is_finance})
+    stub = StubRagClient(index, candidates, kb, settings.search_empty_threshold, order)
     gateway = get_gateway()
+    rag = get_http_rag() if gateway is None else None
+    started = time.perf_counter()
     if gateway is not None:
         client = GatewayRagClient(
-            index, candidates, kb, settings.search_empty_threshold, gateway, settings.ai_gateway_provider
+            index,
+            candidates,
+            kb,
+            settings.search_empty_threshold,
+            gateway,
+            settings.ai_gateway_provider,
+            order,
         )
-        try:
-            return await asyncio.wait_for(client.assist(request), timeout=settings.ai_gateway_timeout_s)
-        except Exception as exc:  # noqa: BLE001
-            # Шлюз или модель недоступны: Помощник отвечает по своей базе
-            log.warning("ai-gateway assist failed, using stub: %r", exc)
-            RAG_FALLBACKS.labels("assist").inc()
-            return await stub.assist(request)
-    rag = get_http_rag()
-    if rag is not None:
-        try:
-            return await asyncio.wait_for(rag.assist(request), timeout=settings.rag_assist_timeout_s)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("rag-service assist failed, using stub: %r", exc)
-            RAG_FALLBACKS.labels("assist").inc()
-    return await stub.assist(request)
+        result = await _or_stub(
+            client.assist(request), settings.ai_gateway_timeout_s, stub, request, "gateway"
+        )
+    elif rag is not None:
+        result = await _or_stub(rag.assist(request), settings.rag_assist_timeout_s, stub, request, "http")
+    else:
+        result = await stub.assist(request)
+    # ИИ-11: время ответа Помощника целиком - поиск, модель и проверка
+    result.meta["latency_ms"] = round((time.perf_counter() - started) * 1000)
+    return result
+
+
+def _journal(session: AsyncSession, user: CurrentUser, text: str, result: AssistResult) -> None:
+    """ИИ-13: запрос, найденные услуги и выбор ассистента. Заявка из диалога закрывает строку
+    (_journal_row), исправление услуги сотрудником или 1-й линией - в отчёте /reports/corrections."""
+    picked = result.service_id if result.kind in ("service", "clarify") else None
+    session.add(
+        SearchLog(
+            employee_id=user.id,
+            query=text[:2000],
+            normalized_query=normalize(text)[:2000],
+            source=JOURNAL_SOURCE,
+            results=result.candidates,
+            is_empty=not result.candidates,
+            used_fallback=bool(result.meta.get("fallback")),
+            ended_with_ticket=False,
+            details={
+                "kind": result.kind,
+                "picked_service_id": picked,
+                **{k: result.meta[k] for k in JOURNAL_META if k in result.meta},
+            },
+        )
+    )
+
+
+async def _journal_row(session: AsyncSession, user: CurrentUser) -> int | None:
+    """Последний запрос сотрудника к Помощнику в окне поисковой сессии, ещё без заявки."""
+    since = utcnow() - timedelta(minutes=get_settings().search_session_minutes)
+    return await session.scalar(
+        select(SearchLog.id)
+        .where(
+            SearchLog.employee_id == user.id,
+            SearchLog.source == JOURNAL_SOURCE,
+            SearchLog.ended_with_ticket.is_(False),
+            SearchLog.created_at >= since,
+        )
+        .order_by(SearchLog.created_at.desc(), SearchLog.id.desc())
+        .limit(1)
+    )
 
 
 async def make_draft(
@@ -327,6 +413,9 @@ async def message(
         business_unit=user.employee.business_unit,
     )
     result = await _assist(session, user, request)
+    # Ответ на уточняющий вопрос - тот же запрос, в журнал не пишется
+    if not (draft and draft.get("service_id") and draft.get("awaiting_field")):
+        _journal(session, user, text, result)
     reply = BotReply(messages=[])
     if result.kind in ("service", "clarify") and result.service_id is not None:
         service = await session.get(Service, result.service_id)
@@ -357,6 +446,11 @@ async def message(
     if result.kind == "clarify" and result.service_id is None and result.question:
         # rag-service переспрашивает, не выбрав услугу («машина» - автомобиль или виртуальная?)
         reply.messages.append(BotMessage(text=result.question))
+    elif result.kind == "not_found" and result.meta.get("intent") == "question":
+        # ИИ-8: вопрос, ответа на который нет в базе знаний - говорим об этом и зовём оператора
+        reply.messages.append(
+            BotMessage(text="В базе знаний нет ответа на этот вопрос. Могу позвать оператора 1-й линии.")
+        )
     else:
         reply.messages.append(
             BotMessage(
@@ -381,7 +475,9 @@ async def message(
 async def confirm(
     session: AsyncSession, user: CurrentUser, service_id: int, fields: dict[str, Any]
 ) -> BotReply:
-    ticket = await create_ticket(session, user, service_id, fields, source="bot")
+    ticket = await create_ticket(
+        session, user, service_id, fields, search_id=await _journal_row(session, user), source="bot"
+    )
     await log_event(session, user, "ticket", {"ticket_id": ticket.id, "service_id": service_id})
     await session.commit()
     sla = ticket.service.sla_days if ticket.service else None
@@ -440,7 +536,13 @@ async def free_form_from_dialog(
         return BotReply(messages=[BotMessage(text="Опишите, пожалуйста, что случилось.")])
     first_line = body.splitlines()[0][:200]
     ticket = await create_free_form(
-        session, user, first_line, body, source="bot", suggested_category_id=suggested_category_id
+        session,
+        user,
+        first_line,
+        body,
+        search_id=await _journal_row(session, user),
+        source="bot",
+        suggested_category_id=suggested_category_id,
     )
     await log_event(session, user, "ticket", {"ticket_id": ticket.id, "free_form": True})
     await session.commit()
@@ -470,6 +572,7 @@ async def operator(
         user,
         body.splitlines()[0][:200],
         body,
+        search_id=await _journal_row(session, user),
         source="bot_operator",
         suggested_category_id=suggested_category_id,
     )

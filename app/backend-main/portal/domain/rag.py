@@ -1,7 +1,12 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from portal.domain.search import Hit
+
+# ИИ-17: порядок выдачи ФТ-7 (финансовые услуги ниже для нефинансовой функции) до передачи карточек модели.
+# Получает хиты и сколько карточек нужно, возвращает ближайшие в порядке выдачи поиска
+HitOrder = Callable[[list[Hit], int], list[Hit]]
 
 
 @dataclass
@@ -12,6 +17,11 @@ class AssistCandidate:
     category: str = ""
     synonyms: list[str] = field(default_factory=list)
     examples: list[str] = field(default_factory=list)
+    # ИИ-16: карточка-переход - ассистент показывает ссылку, заявка не создаётся
+    external: bool = False
+    is_finance: bool = False
+    # ИИ-20, РК-2: «Система» и «Программа» из прошлых заявок сотрудника по этой услуге
+    prefill: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -47,6 +57,10 @@ class AssistResult:
     answer: str | None = None
     source: dict[str, Any] | None = None
     suggested_category_id: int | None = None
+    # ИИ-13: найденные услуги в порядке показа - [{"service_id", "relevance"}]
+    candidates: list[dict[str, Any]] = field(default_factory=list)
+    # ИИ-13: как получен ответ - mode, provider, model, model_latency_ms, attempts, fallback, intent
+    meta: dict[str, Any] = field(default_factory=dict)
 
 
 class RagClient(Protocol):

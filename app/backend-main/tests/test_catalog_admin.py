@@ -7,6 +7,10 @@ pytestmark = pytest.mark.usefixtures("database")
 PROFILE_NAMES = ["fio", "phone", "department", "business_unit"]
 
 
+# ИИ-21: опубликовать можно только услугу с 3 примерами формулировок
+EXAMPLES = ["тестовый образец альфа", "тестовый образец бета", "тестовый образец гамма"]
+
+
 async def new_service(client, admin, code, **extra):
     categories = (await client.get("/api/admin/categories", headers=admin)).json()
     body = {
@@ -14,6 +18,7 @@ async def new_service(client, admin, code, **extra):
         "category_id": categories[0]["id"],
         "name": f"Тестовая услуга {code}",
         "type": "new",
+        "examples": EXAMPLES,
         "form_schema": {"fields": [{"name": "what", "label": "Что нужно", "type": "text", "required": True}]},
         **extra,
     }
@@ -25,7 +30,13 @@ async def new_service(client, admin, code, **extra):
 async def test_admin_form_schema_checked(client, as_user):
     admin = await as_user("sokolov.i")
     categories = (await client.get("/api/admin/categories", headers=admin)).json()
-    base = {"code": "t_form_bad", "category_id": categories[0]["id"], "name": "Плохая форма", "type": "new"}
+    base = {
+        "code": "t_form_bad",
+        "category_id": categories[0]["id"],
+        "name": "Плохая форма",
+        "type": "new",
+        "examples": EXAMPLES,
+    }
     for field, message in [
         ({"name": "x", "type": "text"}, "label"),
         ({"name": "x", "label": "X", "type": "select"}, "options"),
@@ -98,6 +109,7 @@ async def test_admin_business_units_and_names(client, as_user):
             "category_id": categories[0]["id"],
             "name": "Услуга с опечаткой в БЕ",
             "type": "new",
+            "examples": EXAMPLES,
             "business_units": ["uh"],
         },
         headers=admin,
@@ -118,6 +130,7 @@ async def test_admin_business_units_and_names(client, as_user):
             "category_id": categories[0]["id"],
             "name": "проблема с принтером",
             "type": "broken",
+            "examples": EXAMPLES,
         },
         headers=admin,
     )
@@ -178,6 +191,29 @@ async def test_first_line_sees_and_edits_card_synonyms(client, as_user):
     assert service["id"] not in [r["service"]["id"] for r in gone["results"]]
 
     assert (await client.put(url, json={"synonyms": []}, headers=employee)).status_code == 403
+
+
+async def test_service_published_only_with_three_examples(client, as_user):
+    """ИИ-21: без 3 разных примеров формулировок услугу нельзя создать опубликованной или опубликовать."""
+    admin = await as_user("sokolov.i")
+    categories = (await client.get("/api/admin/categories", headers=admin)).json()
+    body = {
+        "code": "t_few_examples",
+        "category_id": categories[0]["id"],
+        "name": "Услуга без примеров",
+        "type": "new",
+        "examples": ["пример", "Пример ", "другой пример"],
+    }
+    rejected = await client.post("/api/admin/services", json=body, headers=admin)
+    assert rejected.status_code == 422 and "примеров" in rejected.json()["detail"]
+
+    draft = await client.post("/api/admin/services", json={**body, "is_active": False}, headers=admin)
+    assert draft.status_code == 201, draft.text
+    url = f"/api/admin/services/{draft.json()['id']}"
+    assert (await client.patch(url, json={"is_active": True}, headers=admin)).status_code == 422
+    published = await client.patch(url, json={"is_active": True, "examples": EXAMPLES}, headers=admin)
+    assert published.status_code == 200 and published.json()["is_active"] is True
+    assert (await client.patch(url, json={"examples": EXAMPLES[:2]}, headers=admin)).status_code == 422
 
 
 async def test_unavailable_for_other_business_unit(client, as_user):

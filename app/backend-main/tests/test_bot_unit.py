@@ -185,8 +185,16 @@ async def test_gateway_values_get_field_types():
     assert result.fields == {"kind": "Пособие до 1,5 лет", "date_from": "2027-03-01"}
     assert result.awaiting_field == "deputy" and result.question == "Кто вас замещает?"
 
-    # Не вариант из списка: поле спрашивается своим вопросом с вариантами, а не вопросом модели
+    # Не дата: значение отбрасывается, поле спрашивается своим вопросом, а не вопросом модели
+    client = _gateway(
+        [{"name": "Какая справка", "value": "до 1,5 лет"}, {"name": "С", "value": "когда-нибудь"}],
+        question="Кто вас замещает?",
+    )
+    result = await client.assist(AssistRequest("пособие на ребенка", [], []))
+    assert "date_from" not in result.fields and result.awaiting_field == "deputy"
+    assert result.question.startswith("Уточните, пожалуйста")
+
+    # ИИ-19: значение не из вариантов - повторный запрос, после второй ошибки - свободная форма
     client = _gateway([{"name": "Какая справка", "value": "ххх"}], question="Кто вас замещает?")
     result = await client.assist(AssistRequest("пособие на ребенка", [], []))
-    assert "kind" not in result.fields and result.awaiting_field == "kind"
-    assert result.question.startswith("Уточните, пожалуйста: какая справка. Варианты:")
+    assert result.kind == "free_form" and result.meta["attempts"] == 2

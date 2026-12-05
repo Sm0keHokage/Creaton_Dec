@@ -36,3 +36,11 @@ class PushGone(Exception):
 
 class GatewayError(Exception):
     """ai-gateway недоступен или вернул ответ, который нельзя использовать."""
+
+
+class GatewayAnswerError(GatewayError):
+    """Ответ модели не прошёл проверку (ИИ-19): не JSON, услуга не из кандидатов, поле не из формы."""
+
+    def __init__(self, problems: list[str]):
+        super().__init__("; ".join(problems))
+        self.problems = problems

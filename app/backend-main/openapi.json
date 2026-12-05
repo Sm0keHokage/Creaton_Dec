@@ -10094,14 +10094,15 @@
               "enum": [
                 "search",
                 "autoreply",
+                "bot",
                 "all"
               ],
               "type": "string",
-              "description": "search - поиск портала, autoreply - письма без найденной услуги, all - всё",
+              "description": "search - поиск портала, autoreply - письма без найденной услуги, bot - запросы к Помощнику без найденных услуг, all - всё",
               "default": "search",
               "title": "Source"
             },
-            "description": "search - поиск портала, autoreply - письма без найденной услуги, all - всё"
+            "description": "search - поиск портала, autoreply - письма без найденной услуги, bot - запросы к Помощнику без найденных услуг, all - всё"
           }
         ],
         "responses": {
@@ -10115,6 +10116,175 @@
                     "$ref": "#/components/schemas/EmptySearchRow"
                   },
                   "title": "Response Empty Searches Api Reports Empty Searches Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Действие невозможно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужно войти",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не найдено или модуль выключен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием, например не хватает гранул",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка в данных: в errors - тексты по полям",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/corrections": {
+      "get": {
+        "tags": [
+          "Отчёты"
+        ],
+        "summary": "Журнал исправлений: услугу сменил сотрудник или категорию - 1-я линия (ИИ-13, ИИ-22)",
+        "operationId": "corrections_api_reports_corrections_get",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Предложенная или выбранная услуга; исправления 1-й линии тогда не показываются",
+              "title": "Service Id"
+            },
+            "description": "Предложенная или выбранная услуга; исправления 1-й линии тогда не показываются"
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Категория до или после исправления",
+              "title": "Category Id"
+            },
+            "description": "Категория до или после исправления"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CorrectionRow"
+                  },
+                  "title": "Response Corrections Api Reports Corrections Get"
                 }
               }
             }
@@ -11715,6 +11885,153 @@
         ],
         "title": "ComplaintOut"
       },
+      "CorrectionRow": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "employee",
+              "first_line"
+            ],
+            "title": "Kind",
+            "description": "employee - заявка не на ту услугу, что предложили поиск или Помощник; first_line - 1-я линия сменила категорию свободной заявки"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "employee: search или bot; first_line: источник заявки"
+          },
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "description": "Текст запроса или начало свободной заявки"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "suggested_service_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Service Id",
+            "description": "Поиск - первая услуга выдачи, Помощник - выбор ассистента"
+          },
+          "suggested_service": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Service"
+          },
+          "chosen_service_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen Service Id",
+            "description": "Услуга заявки; пусто - заявка в свободной форме"
+          },
+          "chosen_service": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen Service"
+          },
+          "category_from_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category From Id"
+          },
+          "category_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category From"
+          },
+          "category_to_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category To Id"
+          },
+          "category_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category To"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "query",
+          "created_at",
+          "suggested_service_id",
+          "suggested_service",
+          "chosen_service_id",
+          "chosen_service",
+          "category_from_id",
+          "category_from",
+          "category_to_id",
+          "category_to",
+          "ticket_id"
+        ],
+        "title": "CorrectionRow",
+        "description": "ИИ-13, ИИ-22: запрос, где услугу или категорию исправили."
+      },
       "DepartmentOut": {
         "properties": {
           "id": {
@@ -11945,7 +12262,7 @@
           "source": {
             "type": "string",
             "title": "Source",
-            "description": "search - поиск портала, autoreply - письмо в поддержку (начало текста)"
+            "description": "search - поиск портала, autoreply - письмо в поддержку (начало текста), bot - Помощник"
           },
           "query": {
             "type": "string",

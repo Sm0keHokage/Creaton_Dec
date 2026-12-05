@@ -3,6 +3,7 @@
 import logging
 from collections import defaultdict
 from datetime import timedelta
+from typing import Any
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,9 @@ from portal.search.ranking import popularity_from_counts
 log = logging.getLogger(__name__)
 
 CACHE_TTL = 2 * 24 * 3600
+# РК-2, ИИ-20: поля, которые предзаполняются из прошлых заявок сотрудника по той же услуге
+HISTORY_FIELDS = ("system", "program")
+HISTORY_TICKETS = 200
 
 
 def _key(department_id: int | None) -> str:
@@ -157,3 +161,26 @@ async def history_counts(
         )
     ).all()
     return {service_id: int(count) for service_id, count in rows}
+
+
+async def history_values(
+    session: AsyncSession, employee_id: int, service_ids: list[int] | None = None
+) -> dict[int, dict[str, Any]]:
+    """РК-2: «Система» и «Программа» из последней заявки сотрудника по каждой услуге за HISTORY_MONTHS.
+    Сотрудник видит значение в форме или черновике Помощника и подтверждает или меняет его."""
+    since = utcnow() - timedelta(days=30 * get_settings().history_months)
+    query = (
+        select(Ticket.service_id, Ticket.fields)
+        .where(Ticket.employee_id == employee_id, Ticket.service_id.is_not(None), Ticket.created_at >= since)
+        .order_by(Ticket.created_at.desc(), Ticket.id.desc())
+        .limit(HISTORY_TICKETS)
+    )
+    if service_ids is not None:
+        query = query.where(Ticket.service_id.in_(service_ids))
+    values: dict[int, dict[str, Any]] = defaultdict(dict)
+    for service_id, fields in (await session.execute(query)).all():
+        for name in HISTORY_FIELDS:
+            value = (fields or {}).get(name)
+            if name not in values[service_id] and isinstance(value, str) and value.strip():
+                values[service_id][name] = value.strip()
+    return {k: v for k, v in values.items() if v}

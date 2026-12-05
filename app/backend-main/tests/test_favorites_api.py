@@ -18,7 +18,13 @@ async def test_unpublished_favorite_does_not_block(client, as_user):
     admin = await as_user("sokolov.i")
     headers = await as_user("volkov.s")
     categories = (await client.get("/api/admin/categories", headers=admin)).json()
-    body = {"code": "t_fav_hidden", "category_id": categories[0]["id"], "name": "Скоро снимут", "type": "new"}
+    body = {
+        "code": "t_fav_hidden",
+        "category_id": categories[0]["id"],
+        "name": "Скоро снимут",
+        "type": "new",
+        "examples": ["скоро снимут услугу", "временная услуга", "услуга до конца недели"],
+    }
     created = await client.post("/api/admin/services", json=body, headers=admin)
     assert created.status_code == 201, created.text
     hidden = created.json()["id"]

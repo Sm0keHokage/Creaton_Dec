@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.clock import utcnow
 from portal.config import get_settings
+from portal.domain.rag import HitOrder
 from portal.domain.search import Hit, RankedHit, Weights
 from portal.domain.user import CurrentUser
 from portal.integrations.rag.provider import get_http_rag
@@ -132,19 +133,42 @@ async def popular_services(session: AsyncSession, user: CurrentUser, limit: int 
     return candidates[:limit]
 
 
-async def search(
-    session: AsyncSession, user: CurrentUser, query: str, sort: str = "relevance", source: str = "search"
-) -> SearchResponse:
+async def hit_order(session: AsyncSession, user: CurrentUser | None, finance_ids: set[int]) -> HitOrder:
+    """ИИ-17: карточки для ассистента в порядке выдачи поиска - те же веса ФТ-7, популярность,
+    личная история и штраф финансовых услуг для нефинансовой функции. Без сотрудника - без истории."""
     settings = get_settings()
-    query = query.strip()
-    index = await get_index(session)
+    popularity = await popularity_map(session)
+    history = set(await history_counts(session, user.id)) if user is not None else set()
+    is_finance = user.is_finance_function if user is not None else False
+
+    def order(hits: list[Hit], limit: int) -> list[Hit]:
+        ranked = rank(
+            hits,
+            popularity,
+            history,
+            finance_ids,
+            is_finance,
+            weights(),
+            finance_penalty=settings.finance_penalty,
+        )
+        by_id = {h.service_id: h for h in hits}
+        return [by_id[r.service_id] for r in nearest(ranked, limit)]
+
+    return order
+
+
+async def rank_query(
+    session: AsyncSession, user: CurrentUser, index: SearchIndex, query: str
+) -> tuple[list[RankedHit], dict[int, Service], dict[int, float], bool]:
+    """Выдача поиска без записи в журнал: ранжированные услуги, сами услуги, популярность и
+    был ли запасной путь. Пустая выдача (лучшая близость ниже порога, ИИ-3) - пустой список."""
+    settings = get_settings()
     hits, used_fallback = await find_hits(
         index, query, settings.search_limit, False, settings.rag_search_timeout_ms / 1000
     )
     hits = [h for h in hits if h.relevance >= settings.search_min_relevance]
     best = max((h.relevance for h in hits), default=0.0)
-    is_empty = best < settings.search_empty_threshold
-    if is_empty:
+    if best < settings.search_empty_threshold:
         hits = []
 
     services = await services_by_ids(session, [h.service_id for h in hits])
@@ -161,6 +185,16 @@ async def search(
         finance_penalty=settings.finance_penalty,
     )
     ranked = nearest([r for r in ranked if r.service_id in services], settings.search_limit)
+    return ranked, services, popularity, used_fallback
+
+
+async def search(
+    session: AsyncSession, user: CurrentUser, query: str, sort: str = "relevance", source: str = "search"
+) -> SearchResponse:
+    settings = get_settings()
+    query = query.strip()
+    index = await get_index(session)
+    ranked, services, popularity, used_fallback = await rank_query(session, user, index, query)
     # «Популярные» меняет порядок внутри той же выдачи
     if sort == "popular":
         ranked.sort(key=lambda r: (-r.popularity, -r.score, r.service_id))

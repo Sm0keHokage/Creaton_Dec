@@ -264,3 +264,80 @@ async def test_cli_assistant_check_in_stub_mode():
     ndfl = await _service("hr_ndfl")
     assert checked["result"]["kind"] in {"service", "clarify"}
     assert checked["result"]["service_id"] == ndfl.id
+
+
+async def _journal(login: str):
+    from portal.db import session_factory
+    from portal.models import Employee, SearchLog
+
+    async with session_factory()() as session:
+        employee_id = await session.scalar(select(Employee.id).where(Employee.ad_login == login))
+        return (
+            await session.scalars(
+                select(SearchLog)
+                .where(SearchLog.employee_id == employee_id, SearchLog.source == "bot")
+                .order_by(SearchLog.id)
+            )
+        ).all()
+
+
+async def test_assistant_journal_and_ticket_link(client, as_user):
+    """ИИ-13: запрос к Помощнику - строка журнала с найденными услугами и выбором ассистента,
+    ответ на уточняющий вопрос строки не добавляет, заявка из диалога её закрывает."""
+    from portal.db import session_factory
+    from portal.models import Ticket
+
+    headers = await as_user("gromova.t")
+    before = len(await _journal("gromova.t"))
+    ask = await _say(client, headers, "пособие на ребенка")
+    done = await _say(client, headers, "до 1,5 лет", ask["draft"])
+    rows = await _journal("gromova.t")
+    assert len(rows) == before + 1
+    row, child = rows[-1], await _service("hr_child")
+    assert row.query == "пособие на ребенка" and not row.ended_with_ticket
+    assert row.details["kind"] == "clarify" and row.details["picked_service_id"] == child.id
+    assert row.details["mode"] == "stub" and row.details["latency_ms"] >= 0
+    assert row.results[0]["service_id"] == child.id and not row.is_empty
+
+    created = await _confirm(client, headers, done["draft"])
+    row = (await _journal("gromova.t"))[-1]
+    assert row.ended_with_ticket and row.chosen_service_id == child.id
+    async with session_factory()() as session:
+        ticket = await session.get(Ticket, created["ticket"]["id"])
+        assert ticket.search_log_id == row.id
+
+
+async def test_assistant_prefills_system_from_history(client, as_user):
+    """РК-2, ИИ-20: «Система» из прошлой заявки по этой услуге - в черновике Помощника и в форме."""
+    access = await _service("access_is")
+    headers = await as_user("belov.k")
+    draft = (await _say(client, headers, "нужен доступ к программе"))["draft"]
+    assert draft["service"]["id"] == access.id
+    fields = {**draft["values"], "system": "1С:ЗУП", "reason": "Расчёт отпусков"}
+    await _confirm(client, headers, {**draft, "values": fields})
+    again = (await _say(client, headers, "нужен доступ к программе"))["draft"]
+    assert again["values"]["system"] == "1С:ЗУП"
+    detail = (await client.get(f"/api/services/{access.id}", headers=headers)).json()
+    assert next(f for f in detail["form"] if f["name"] == "system")["default"] == "1С:ЗУП"
+
+
+async def test_eval_assistant_on_testset():
+    """ИИ-11, ИИ-12: замер на выборке Итилиум - доля верной услуги в 3 первых и время ответа."""
+    from portal.cli import eval_assistant
+    from portal.redis_client import close_redis
+    from portal.settings import BASE_DIR
+
+    testset = BASE_DIR / "data" / "eval" / "testset.csv"
+    try:
+        search = await eval_assistant(testset, assist=False, login="kuznetsov.d", out=None)
+        assert search["total"] >= 100 and not search["unknown_codes"]
+        assert 0 < search["top3_correct"] <= 1 and search["first_correct"] <= search["top3_correct"]
+        assert search["latency"]["p95_ms"] >= search["latency"]["p50_ms"] > 0
+        assist = await eval_assistant(testset, assist=True, login="kuznetsov.d", out=None)
+        assert assist["total"] == search["total"] and sum(assist["kinds"].values()) == assist["total"]
+        summary = ("total", "first_correct", "top3_correct", "empty", "latency")
+        print("ИИ-12 search:", {k: search[k] for k in summary})
+        print("ИИ-12 assist:", {k: assist[k] for k in (*summary, "kinds")})
+    finally:
+        # Кэш популярности открыл клиент Redis в цикле этого теста
+        await close_redis()

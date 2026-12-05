@@ -2,14 +2,18 @@
 
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import ColumnElement, and_, case, distinct, func, or_, select, union
+from sqlalchemy import ColumnElement, Integer, and_, case, distinct, func, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from portal.clock import utcnow
 from portal.config import get_settings
-from portal.models import BotEvent, Employee, SearchLog, Ticket
+from portal.models import BotEvent, Category, Employee, SearchLog, Service, Ticket
 
 LETTER_PREVIEW_CHARS = 200
+# Источники search_log, где сотрудник выбирает услугу: поиск портала и Помощник
+CHOICE_SOURCES = ("search", "bot")
+QUERY_PREVIEW_CHARS = 300
 
 
 def period(date_from: date | None, date_to: date | None) -> tuple[datetime, datetime]:
@@ -227,3 +231,149 @@ async def pilot_metrics(session: AsyncSession, date_from: date | None, date_to: 
         "bot_open_share_all": share(bot_openers, employees),
         "bot_events": bot_events,
     }
+
+
+async def _employee_corrections(
+    session: AsyncSession,
+    start: datetime,
+    end: datetime,
+    service_id: int | None,
+    category_id: int | None,
+    limit: int,
+) -> list[dict]:
+    """Запрос закончился заявкой не на ту услугу, которую предложили: поиск - первая в выдаче,
+    Помощник - выбранная ассистентом. Свободная форма вместо предложенной услуги - тоже исправление."""
+    suggested = case(
+        (SearchLog.source == "bot", SearchLog.details["picked_service_id"].astext.cast(Integer)),
+        else_=SearchLog.results[0]["service_id"].astext.cast(Integer),
+    )
+    base = (
+        select(
+            SearchLog.id,
+            SearchLog.source,
+            SearchLog.query,
+            SearchLog.created_at,
+            SearchLog.chosen_service_id,
+            suggested.label("suggested_id"),
+        )
+        .where(
+            SearchLog.created_at >= start,
+            SearchLog.created_at < end,
+            SearchLog.source.in_(CHOICE_SOURCES),
+            SearchLog.ended_with_ticket.is_(True),
+        )
+        .subquery()
+    )
+    s_from, s_to = aliased(Service), aliased(Service)
+    c_from, c_to = aliased(Category), aliased(Category)
+    ticket_id = select(func.min(Ticket.id)).where(Ticket.search_log_id == base.c.id).scalar_subquery()
+    query = (
+        select(
+            base,
+            s_from.name.label("suggested_name"),
+            s_to.name.label("chosen_name"),
+            c_from.id.label("from_category_id"),
+            c_from.name.label("from_category"),
+            c_to.id.label("to_category_id"),
+            c_to.name.label("to_category"),
+            ticket_id.label("ticket_id"),
+        )
+        .join(s_from, s_from.id == base.c.suggested_id)
+        .join(c_from, c_from.id == s_from.category_id)
+        .outerjoin(s_to, s_to.id == base.c.chosen_service_id)
+        .outerjoin(c_to, c_to.id == s_to.category_id)
+        .where(base.c.chosen_service_id.is_distinct_from(base.c.suggested_id))
+        .order_by(base.c.created_at.desc(), base.c.id.desc())
+        .limit(limit)
+    )
+    if service_id is not None:
+        query = query.where(or_(base.c.suggested_id == service_id, base.c.chosen_service_id == service_id))
+    if category_id is not None:
+        query = query.where(or_(c_from.id == category_id, c_to.id == category_id))
+    return [
+        {
+            "kind": "employee",
+            "source": r.source,
+            "query": r.query[:QUERY_PREVIEW_CHARS],
+            "created_at": r.created_at,
+            "suggested_service_id": r.suggested_id,
+            "suggested_service": r.suggested_name,
+            "chosen_service_id": r.chosen_service_id,
+            "chosen_service": r.chosen_name,
+            "category_from_id": r.from_category_id,
+            "category_from": r.from_category,
+            "category_to_id": r.to_category_id,
+            "category_to": r.to_category,
+            "ticket_id": r.ticket_id,
+        }
+        for r in (await session.execute(query)).all()
+    ]
+
+
+async def _first_line_corrections(
+    session: AsyncSession, start: datetime, end: datetime, category_id: int | None, limit: int
+) -> list[dict]:
+    """1-я линия сменила категорию свободной заявки, выбранную при подаче (как в метриках пилота)."""
+    c_from, c_to = aliased(Category), aliased(Category)
+    query = (
+        select(
+            Ticket.id,
+            Ticket.source,
+            Ticket.query_text,
+            Ticket.description,
+            Ticket.created_at,
+            c_from.id.label("from_id"),
+            c_from.name.label("from_name"),
+            c_to.id.label("to_id"),
+            c_to.name.label("to_name"),
+        )
+        .outerjoin(c_from, c_from.id == Ticket.category_id)
+        .join(c_to, c_to.id == Ticket.final_category_id)
+        .where(
+            Ticket.created_at >= start,
+            Ticket.created_at < end,
+            Ticket.is_free_form.is_(True),
+            Ticket.final_category_id.is_distinct_from(Ticket.category_id),
+        )
+        .order_by(Ticket.created_at.desc(), Ticket.id.desc())
+        .limit(limit)
+    )
+    if category_id is not None:
+        query = query.where(or_(Ticket.category_id == category_id, Ticket.final_category_id == category_id))
+    return [
+        {
+            "kind": "first_line",
+            "source": r.source,
+            "query": (r.query_text or r.description or "")[:QUERY_PREVIEW_CHARS],
+            "created_at": r.created_at,
+            "suggested_service_id": None,
+            "suggested_service": None,
+            "chosen_service_id": None,
+            "chosen_service": None,
+            "category_from_id": r.from_id,
+            "category_from": r.from_name,
+            "category_to_id": r.to_id,
+            "category_to": r.to_name,
+            "ticket_id": r.id,
+        }
+        for r in (await session.execute(query)).all()
+    ]
+
+
+async def corrections(
+    session: AsyncSession,
+    date_from: date | None,
+    date_to: date | None,
+    service_id: int | None = None,
+    category_id: int | None = None,
+    limit: int = 200,
+) -> list[dict]:
+    """ИИ-13, ИИ-22: запросы, где услугу или категорию исправили - сотрудник или 1-я линия.
+    По ним владелец услуги раз в месяц пополняет примеры формулировок и синонимы карточки.
+    С service_id - только исправления сотрудников: у свободной заявки услуги нет."""
+    start, end = period(date_from, date_to)
+    rows = await _employee_corrections(session, start, end, service_id, category_id, limit)
+    if service_id is None:
+        rows += await _first_line_corrections(session, start, end, category_id, limit)
+    rows.sort(key=lambda r: r["created_at"], reverse=True)
+    return rows[:limit]

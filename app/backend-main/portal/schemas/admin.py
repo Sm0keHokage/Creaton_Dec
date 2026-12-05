@@ -209,12 +209,37 @@ class ReclassifyIn(BaseModel):
 
 
 class EmptySearchRow(ApiModel):
-    source: str = Field(description="search - поиск портала, autoreply - письмо в поддержку (начало текста)")
+    source: str = Field(
+        description="search - поиск портала, autoreply - письмо в поддержку (начало текста), bot - Помощник"
+    )
     query: str
     example: str
     count: int
     employees: int
     last_at: datetime
+
+
+class CorrectionRow(ApiModel):
+    """ИИ-13, ИИ-22: запрос, где услугу или категорию исправили."""
+
+    kind: Literal["employee", "first_line"] = Field(
+        description="employee - заявка не на ту услугу, что предложили поиск или Помощник; "
+        "first_line - 1-я линия сменила категорию свободной заявки"
+    )
+    source: str = Field(description="employee: search или bot; first_line: источник заявки")
+    query: str = Field(description="Текст запроса или начало свободной заявки")
+    created_at: datetime
+    suggested_service_id: int | None = Field(
+        description="Поиск - первая услуга выдачи, Помощник - выбор ассистента"
+    )
+    suggested_service: str | None
+    chosen_service_id: int | None = Field(description="Услуга заявки; пусто - заявка в свободной форме")
+    chosen_service: str | None
+    category_from_id: int | None
+    category_from: str | None
+    category_to_id: int | None
+    category_to: str | None
+    ticket_id: int | None
 
 
 class PilotMetrics(ApiModel):

@@ -14,6 +14,8 @@ coffee-match       подобрать пары для кофе-встреч
 coffee-followup    вопрос «Встреча состоялась?» участникам прошедших встреч
 sync-reference     оргструктура, каталог и дерево Помощника из data/ (заявки не трогаются)
 assistant-check "текст"  вопрос Помощнику через текущий режим (gateway / http / stub)
+eval-assistant [--testset data/eval/testset.csv] [--assist] [--login kuznetsov.d] [--out rows.csv]
+                   точность (верная услуга в 3 первых, ИИ-12) и время ответа (ИИ-11) на выборке Итилиум
 export-openapi     записать openapi.json
 """
 
@@ -110,6 +112,22 @@ async def assistant_check(text: str) -> dict:
         return {"mode": "gateway", "provider": settings.ai_gateway_provider, "result": asdict(result)}
 
 
+async def eval_assistant(testset: Path, assist: bool, login: str, out: Path | None) -> dict:
+    """Замер на тестовой выборке. --assist - через Помощник в текущем режиме: при gateway тексты
+    выборки (обезличенные) уходят модели шлюза."""
+    from portal.services.evaluation import eval_user, evaluate, read_testset, write_rows
+
+    rows = read_testset(testset)
+    async with session_factory()() as session:
+        user = await eval_user(session, login)
+        report = await evaluate(session, user, rows, assist=assist)
+    if out is not None:
+        write_rows(out, report["rows"])
+    report.pop("rows")
+    report["rag_mode"] = get_settings().rag_mode
+    return report
+
+
 async def _is_empty() -> bool:
     from portal.seed.importers import is_empty
 
@@ -155,6 +173,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("sync-reference")
     check_parser = sub.add_parser("assistant-check")
     check_parser.add_argument("text")
+    eval_parser = sub.add_parser("eval-assistant")
+    eval_parser.add_argument("--testset", default=str(BASE_DIR / "data" / "eval" / "testset.csv"))
+    eval_parser.add_argument("--assist", action="store_true", help="через Помощник, а не выдачу поиска")
+    eval_parser.add_argument(
+        "--login", default="kuznetsov.d", help="сотрудник: БЕ, история заявок, финансовая функция"
+    )
+    eval_parser.add_argument("--out", default=None, help="CSV с результатом по каждому обращению")
     openapi_parser = sub.add_parser("export-openapi")
     openapi_parser.add_argument("--out", default=str(BASE_DIR / "openapi.json"))
     args = parser.parse_args(argv)
@@ -216,6 +241,9 @@ def main(argv: list[str] | None = None) -> int:
         _print(asyncio.run(_run_async(sync_reference())))
     elif args.command == "assistant-check":
         _print(asyncio.run(_run_async(assistant_check(args.text))))
+    elif args.command == "eval-assistant":
+        out = Path(args.out) if args.out else None
+        _print(asyncio.run(_run_async(eval_assistant(Path(args.testset), args.assist, args.login, out))))
     elif args.command == "coffee-match":
         from portal.jobs.scheduler import coffee_match
 

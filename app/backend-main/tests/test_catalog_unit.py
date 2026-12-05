@@ -121,3 +121,20 @@ def test_broken_saved_field_does_not_break_card():
     fields = form_fields(service, make_user())
     assert [f.name for f in fields] == ["what", "fio"]
     assert fields[1].value == "Иванов Иван" and fields[1].hidden
+
+
+def test_every_card_has_three_examples():
+    """ИИ-21: у каждой услуги каталога не меньше 3 разных примеров формулировок, а у модели - не больше 5."""
+    for s in SERVICES:
+        examples = {e.strip().casefold() for e in s["examples"]}
+        assert 3 <= len(examples) <= 5, s["code"]
+
+
+def test_form_prefill_from_history():
+    """РК-2: «Система» из прошлой заявки - значение по умолчанию поля, остальные поля не трогаются."""
+    service = SimpleNamespace(
+        code="access_is", form_schema=next(s for s in SERVICES if s["code"] == "access_is")["form"]
+    )
+    fields = {f.name: f for f in form_fields(service, make_user(), {"system": "1С:ЗУП", "other": "x"})}
+    assert fields["system"].default == "1С:ЗУП"
+    assert fields["period"].default == "Постоянно" and fields["role"].default is None
