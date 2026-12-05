@@ -1,5 +1,6 @@
 """Сервисный портал 2.0: бэкенд. OpenAPI-схема - контракт с фронтендом (/api/openapi.json)."""
 
+import asyncio
 import logging
 import time
 import uuid
@@ -123,11 +124,33 @@ def check_security(settings: Settings) -> None:
     log.warning("%s (AUTH_MODE=demo: запуск разрешён только для демо)", message)
 
 
+async def warm_vector_index(settings: Settings) -> None:
+    """Строит векторный индекс в фоне после старта: первый поиск не ждёт 15 секунд."""
+    if not settings.rag_vector_enabled:
+        return
+    try:
+        from portal.db import session_factory
+        from portal.integrations.gateway.provider import get_gateway
+        from portal.search.holder import get_index
+        from portal.search.vector import get_index as get_vector_index
+
+        gateway = get_gateway()
+        if gateway is None:
+            return
+        async with session_factory()() as session:
+            index = await get_index(session)
+        built = await get_vector_index(index, gateway, settings.rag_vector_model)
+        log.info("vector index warmed: services=%s model=%s", len(built.vectors), built.model)
+    except Exception as exc:  # noqa: BLE001 - прогрев не должен мешать старту
+        log.warning("vector index warmup failed: %r", exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
     check_security(settings)
     start_background_push()
+    vector_task = asyncio.create_task(warm_vector_index(settings))
     scheduler = None
     if settings.scheduler_enabled:
         from portal.jobs.scheduler import build_scheduler
@@ -138,6 +161,7 @@ async def lifespan(app: FastAPI):
     yield
     if scheduler is not None:
         scheduler.shutdown(wait=False)
+    vector_task.cancel()
     await stop_background_push()
     await close_redis()
     await dispose_engine()
