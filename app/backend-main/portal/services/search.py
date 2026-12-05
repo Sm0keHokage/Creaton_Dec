@@ -80,7 +80,10 @@ async def find_hits(
             except TimeoutError:
                 hits = None
             if hits:
-                return with_exact(hits, index.exact_hits(query)), False
+                # Гибрид: векторный слой не отменяет лексический. Иначе «прнтер» получает
+                # пустую выдачу: вектор что-то находит, а точное исправление опечатки теряется.
+                lexical = index.search(query, limit=local_limit, prefix=prefix)
+                return with_exact([*hits, *lexical], index.exact_hits(query)), False
     rag = get_http_rag()
     if rag is not None:
         try:

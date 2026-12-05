@@ -312,7 +312,7 @@ function Hero({
             ))}
             {suggestions.ask_assistant ? (
               <li>
-                <button type="button" onClick={onAsk} className="flex w-full items-center gap-3 bg-[#F4F7FF] px-4 py-3 text-left text-sm text-assistant">
+                <button type="button" onClick={onAsk} className="flex w-full items-center gap-3 bg-[var(--color-brand-soft)] px-4 py-3 text-left text-sm text-assistant">
                   <img src={ruta} alt="" className="size-6 object-contain" />
                   Спросить помощника: «{suggestions.query}»
                 </button>

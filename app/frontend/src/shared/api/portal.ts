@@ -10,6 +10,7 @@ import type {
   CoffeePair,
   CoffeeProfile,
   EmployeeShort,
+  GrainsPage,
   HrThanks,
   HomeResponse,
   Me,
@@ -54,6 +55,10 @@ export function personas() {
 
 export function me() {
   return api<Me>('/me')
+}
+
+export function myGrains() {
+  return api<GrainsPage>('/me/grains')
 }
 
 export function patchSettings(body: { onboarding_done?: boolean; hidden_cards?: string[]; hide_from_feed?: boolean }) {

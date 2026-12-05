@@ -900,7 +900,7 @@ export function ThanksPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Link to={routes.profile} className="inline-flex items-center gap-1 text-sm font-medium text-brand">
+          <Link to={routes.grains} className="inline-flex items-center gap-1 text-sm font-medium text-brand">
             Мой баланс <ChevronRight className="size-4" />
           </Link>
         </div>

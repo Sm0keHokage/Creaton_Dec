@@ -181,7 +181,7 @@ export function SearchPage() {
                     </Link>
                   ) : null}
                   {shown.ask_assistant ? (
-                    <button type="button" onClick={() => ask(query)} className="inline-flex h-10 items-center gap-2 rounded-control bg-[#F4F7FF] px-4 text-sm font-medium text-assistant">
+                    <button type="button" onClick={() => ask(query)} className="inline-flex h-10 items-center gap-2 rounded-control bg-[var(--color-brand-soft)] px-4 text-sm font-medium text-assistant">
                       <img src={ruta} alt="" className="size-5 object-contain" />
                       Спросить помощника
                     </button>
@@ -263,7 +263,7 @@ export function SearchPage() {
                 Описать своими словами
               </Link>
               {shown.ask_assistant ? (
-                <button type="button" onClick={() => ask(query)} className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-control bg-[#F4F7FF] text-sm font-medium text-assistant">
+                <button type="button" onClick={() => ask(query)} className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-control bg-[var(--color-brand-soft)] text-sm font-medium text-assistant">
                   <img src={ruta} alt="" className="size-5 object-contain" />
                   Спросить помощника
                 </button>
@@ -300,29 +300,43 @@ function ResultCard({
   onAction: () => void
 }) {
   return (
-    <article className="flex flex-wrap items-center gap-3 rounded-panel bg-white p-3 shadow-card">
-      <Link to={routes.service(String(service.id))} className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
-          <CategoryGlyph id={service.category.code} className="size-5" />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-sm font-medium">{service.name}</span>
-          <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-full bg-canvas px-2 py-0.5 text-muted">{service.category.name}</span>
-            {detail ? <span className="text-brand">{detail}</span> : null}
+    <article className="rounded-panel bg-white p-3 shadow-card">
+      <div className="flex items-start gap-3">
+        <Link to={routes.service(String(service.id))} className="flex min-w-0 flex-1 items-start gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+            <CategoryGlyph id={service.category.code} className="size-5" />
           </span>
+          <span className="min-w-0">
+            <span className="block text-sm font-medium break-words">{service.name}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-full bg-canvas px-2 py-0.5 text-muted">{service.category.name}</span>
+              {detail ? <span className="text-brand">{detail}</span> : null}
+            </span>
+          </span>
+        </Link>
+        <button
+          type="button"
+          aria-pressed={starred}
+          aria-label={starred ? 'Убрать из избранного' : 'В избранное'}
+          onClick={onStar}
+          className="grid size-9 shrink-0 place-items-center text-star"
+        >
+          <Star className={starred ? 'size-4 fill-star' : 'size-4'} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2 pl-14">
+        <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-muted">
+          <Clock3 className="size-3.5" aria-hidden="true" />
+          {service.sla_label}
         </span>
-      </Link>
-      <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-muted">
-        <Clock3 className="size-3.5" aria-hidden="true" />
-        {service.sla_label}
-      </span>
-      <button type="button" aria-pressed={starred} aria-label={starred ? 'Убрать из избранного' : 'В избранное'} onClick={onStar} className="grid size-9 place-items-center text-star">
-        <Star className={starred ? 'size-4 fill-star' : 'size-4'} aria-hidden="true" />
-      </button>
-      <button type="button" onClick={onAction} className="inline-flex h-9 items-center rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
-        {actionLabel}
-      </button>
+        <button
+          type="button"
+          onClick={onAction}
+          className="inline-flex h-9 shrink-0 items-center rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+        >
+          {actionLabel}
+        </button>
+      </div>
     </article>
   )
 }

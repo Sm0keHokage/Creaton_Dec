@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Bell } from 'lucide-react'
+import { Bell, Sprout } from 'lucide-react'
 import { useSession } from '@/features/session/model.ts'
+import { myGrains } from '@/shared/api/portal.ts'
+import type { GrainsPage } from '@/shared/api/types.ts'
 import { enablePush, pushAvailability, type PushResult } from '@/shared/lib/push.ts'
 
 export function ProfilePage() {
@@ -8,6 +10,22 @@ export function ProfilePage() {
   const logout = useSession((state) => state.logout)
   const [pushState, setPushState] = useState<'checking' | 'ready' | 'disabled' | 'unsupported' | 'on'>('checking')
   const [pushNote, setPushNote] = useState<string | null>(null)
+  const [grains, setGrains] = useState<GrainsPage | null>(null)
+  const [grainsError, setGrainsError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    myGrains()
+      .then((page) => {
+        if (!cancelled) setGrains(page)
+      })
+      .catch(() => {
+        if (!cancelled) setGrainsError('Не получилось загрузить историю гранул.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -66,6 +84,46 @@ export function ProfilePage() {
           <dd>{me.email ?? '—'}</dd>
         </div>
       </dl>
+
+      <section className="mt-3 rounded-panel bg-white p-5 text-sm shadow-card">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Sprout className="size-4 text-brand" /> Гранулы
+        </h2>
+        {grainsError ? <p className="mt-2 text-xs text-danger">{grainsError}</p> : null}
+        {grains ? (
+          <>
+            <div className="mt-3 flex items-end justify-between gap-3">
+              <div>
+                <p className="text-xs text-muted">Баланс</p>
+                <p className="text-3xl font-bold text-brand">{grains.balance}</p>
+              </div>
+              <p className="text-xs text-muted">Начисляются за вклад и итоги квартала</p>
+            </div>
+            <ul className="mt-4 flex flex-col gap-2">
+              {grains.history.items.slice(0, 10).map((entry) => (
+                <li key={entry.id} className="flex items-start justify-between gap-3 border-t border-line pt-2 first:border-t-0 first:pt-0">
+                  <div className="min-w-0">
+                    <p className="font-medium">{entry.reason}</p>
+                    {entry.comment ? <p className="mt-0.5 text-xs text-muted">{entry.comment}</p> : null}
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {new Date(entry.created_at).toLocaleDateString('ru-RU')}
+                      {entry.author ? ` · ${entry.author}` : ''}
+                    </p>
+                  </div>
+                  <span className={entry.amount >= 0 ? 'shrink-0 font-semibold text-brand' : 'shrink-0 font-semibold text-danger'}>
+                    {entry.amount > 0 ? '+' : ''}
+                    {entry.amount}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {grains.history.items.length === 0 ? <p className="mt-3 text-xs text-muted">Начислений пока нет.</p> : null}
+          </>
+        ) : !grainsError ? (
+          <p className="mt-2 text-xs text-muted">Загружаем историю…</p>
+        ) : null}
+      </section>
+
       <section className="mt-3 rounded-panel bg-white p-5 text-sm shadow-card">
         <h2 className="flex items-center gap-2 font-semibold">
           <Bell className="size-4 text-brand" /> Уведомления

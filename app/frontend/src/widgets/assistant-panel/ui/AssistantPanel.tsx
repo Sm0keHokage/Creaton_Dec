@@ -133,7 +133,7 @@ export function AssistantPanel() {
         <button
           type="button"
           onClick={() => onSend('action:operator', 'Позвать специалиста')}
-          className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D5DEF8] px-2.5 text-xs font-medium text-assistant hover:bg-[#F4F7FF]"
+          className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-full border border-brand/25 px-2.5 text-xs font-medium text-assistant hover:bg-[var(--color-brand-soft)]"
         >
           <Headphones className="size-3.5" aria-hidden="true" />
           Специалист
@@ -152,22 +152,22 @@ export function AssistantPanel() {
         </button>
         {menuOpen ? (
           <div className="absolute top-full right-3 z-10 mt-1 w-60 rounded-2xl border border-[#E6EAF2] bg-white p-1 shadow-[0_16px_40px_rgb(15_35_80/16%)]">
-            <button type="button" role="switch" aria-checked={sound} onClick={toggleSound} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#F4F7FF]">
+            <button type="button" role="switch" aria-checked={sound} onClick={toggleSound} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[var(--color-brand-soft)]">
               {sound ? <Volume2 className="size-4 text-assistant" /> : <VolumeX className="size-4 text-muted" />}
               Звук уведомлений
               <span className={['ml-auto h-5 w-9 rounded-full p-0.5', sound ? 'bg-assistant' : 'bg-[#D5DBE8]'].join(' ')}>
                 <span className={['block size-4 rounded-full bg-white transition-transform', sound ? 'translate-x-4' : ''].join(' ')} />
               </span>
             </button>
-            <button type="button" onClick={showHistory} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#F4F7FF]">
+            <button type="button" onClick={showHistory} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[var(--color-brand-soft)]">
               <History className="size-4 text-assistant" aria-hidden="true" />
               История диалогов
             </button>
-            <button type="button" onClick={() => onSend('Хочу предложить идею', 'Предложить идею')} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#F4F7FF]">
+            <button type="button" onClick={() => onSend('Хочу предложить идею', 'Предложить идею')} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[var(--color-brand-soft)]">
               <Lightbulb className="size-4 text-assistant" aria-hidden="true" />
               Предложить идею
             </button>
-            <button type="button" onClick={restart} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#F4F7FF]">
+            <button type="button" onClick={restart} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[var(--color-brand-soft)]">
               <RotateCcw className="size-4 text-assistant" aria-hidden="true" />
               Начать заново
             </button>
@@ -215,7 +215,7 @@ export function AssistantPanel() {
           type="submit"
           aria-label="Отправить"
           disabled={busy || draft.trim().length === 0}
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-assistant text-white disabled:bg-[#C5CEE8]"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-assistant text-white disabled:bg-brand/30"
         >
           <ArrowUp className="size-5" aria-hidden="true" />
         </button>

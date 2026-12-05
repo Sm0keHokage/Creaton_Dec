@@ -57,10 +57,10 @@ def tokens(text: str, drop_stop_words: bool = True) -> list[str]:
 
 
 def max_typos(word: str) -> int:
-    """Допустимое число опечаток: до 2 символов для длинных слов."""
-    if len(word) >= 7:
+    """Допустимое число опечаток: короткие слова не исправляем, иначе «вода» становится «годой»."""
+    if len(word) >= 8:
         return 2
-    if len(word) >= 4:
+    if len(word) >= 5:
         return 1
     return 0
 

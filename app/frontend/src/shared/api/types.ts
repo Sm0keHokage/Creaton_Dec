@@ -143,6 +143,18 @@ export type NotificationItem = {
 
 export type NotificationPage = Page<NotificationItem> & { unread: number }
 
+export type GrainLedger = {
+  id: number
+  amount: number
+  kind: string
+  reason: string
+  comment: string | null
+  author: string | null
+  created_at: string
+}
+
+export type GrainsPage = { balance: number; history: Page<GrainLedger> }
+
 export type VapidKey = { public_key: string | null; enabled: boolean }
 
 export type PushSubscriptionOut = { id: number; endpoint: string; created_at: string }

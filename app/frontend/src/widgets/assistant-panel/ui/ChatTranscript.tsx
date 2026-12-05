@@ -7,8 +7,8 @@ import type { ChatItem } from '@/features/assistant/types.ts'
 
 const statusClass: Record<TicketStatus, string> = {
   waiting_data: 'bg-[#FFF1E6] text-[#9A3412]',
-  assigned: 'bg-[#EEF3FF] text-assistant',
-  in_progress: 'bg-[#EEF3FF] text-assistant',
+  assigned: 'bg-[var(--color-brand-soft)] text-assistant',
+  in_progress: 'bg-[var(--color-brand-soft)] text-assistant',
   approval: 'bg-[#FFF6E0] text-[#92400E]',
   done: 'bg-brand-soft text-brand',
 }
@@ -77,7 +77,7 @@ export function ChatTranscript({ messages, onSend, onRate, onNote, onOpenPage }:
                     stacked ? '' : '',
                     item.used
                       ? 'border-line bg-white text-muted'
-                      : 'border-[#C9D4F5] bg-white text-assistant hover:bg-[#F4F7FF]',
+                      : 'border-brand/25 bg-white text-assistant hover:bg-[var(--color-brand-soft)]',
                   ].join(' ')}
                 >
                   {chip.label}
@@ -109,7 +109,7 @@ export function ChatTranscript({ messages, onSend, onRate, onNote, onOpenPage }:
                       className={
                         action.value === 'action:confirm'
                           ? 'h-11 rounded-xl bg-assistant text-sm font-medium text-white hover:bg-assistant-dark'
-                          : 'h-11 rounded-xl border border-[#C9D4F5] text-sm font-medium text-assistant hover:bg-[#F4F7FF]'
+                          : 'h-11 rounded-xl border border-brand/25 text-sm font-medium text-assistant hover:bg-[var(--color-brand-soft)]'
                       }
                     >
                       {action.label}
@@ -185,7 +185,7 @@ export function ChatTranscript({ messages, onSend, onRate, onNote, onOpenPage }:
         }
         if (item.type === 'handoff') {
           return (
-            <article key={item.id} className="rounded-2xl bg-[#F4F7FF] px-4 py-5 text-center">
+            <article key={item.id} className="rounded-2xl bg-[var(--color-brand-soft)] px-4 py-5 text-center">
               <img src={ruta} alt="" className="mx-auto size-16 object-contain" />
               <h3 className="mt-3 text-base font-medium">Передала вопрос специалисту Service Desk</h3>
               <p className="mt-1 text-sm leading-5 text-muted">История диалога у него — повторять не нужно. Обычно отвечают за 15 минут.</p>
@@ -230,7 +230,7 @@ export function ChatTranscript({ messages, onSend, onRate, onNote, onOpenPage }:
                       () => onNote(`Почта: ${item.email}`),
                     )
                   }}
-                  className="h-10 rounded-xl border border-[#C9D4F5] text-sm font-medium text-assistant"
+                  className="h-10 rounded-xl border border-brand/25 text-sm font-medium text-assistant"
                 >
                   Копировать
                 </button>
@@ -275,7 +275,7 @@ export function ChatTranscript({ messages, onSend, onRate, onNote, onOpenPage }:
                 key={link.to}
                 to={link.to}
                 onClick={onOpenPage}
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-[#C9D4F5] bg-white text-sm font-medium text-assistant hover:bg-[#F4F7FF]"
+                className="inline-flex h-11 items-center justify-center rounded-xl border border-brand/25 bg-white text-sm font-medium text-assistant hover:bg-[var(--color-brand-soft)]"
               >
                 {link.label}
               </Link>
@@ -307,7 +307,7 @@ function TicketCard({ item, onOpenPage }: { item: Extract<ChatItem, { type: 'tic
           const current = step === item.stageIndex && item.status !== 'done'
           return (
             <li key={step}>
-              <span className={['block h-1 rounded-full', done ? 'bg-brand' : current ? 'bg-assistant' : 'bg-[#E4E9F2]'].join(' ')} />
+              <span className={['block h-1 rounded-full', done ? 'bg-brand' : current ? 'bg-assistant' : 'bg-[var(--color-line)]'].join(' ')} />
               <span className="mt-1 block text-[10px] leading-3 text-muted">{labels[index] ?? step}</span>
             </li>
           )
