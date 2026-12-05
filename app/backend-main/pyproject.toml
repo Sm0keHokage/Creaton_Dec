@@ -34,6 +34,8 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+# portal лежит рядом с tests: без этого pytest не находит пакет, если он не установлен и PYTHONPATH не задан
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 110
