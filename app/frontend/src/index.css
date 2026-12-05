@@ -93,9 +93,9 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
+input:focus,
+textarea:focus,
+select:focus {
   outline: none;
   border-color: var(--color-brand);
   box-shadow: 0 0 0 3px rgb(2 124 87 / 18%);
