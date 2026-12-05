@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Dict, List, Optional, Union
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class LLMProvider(StrEnum):
@@ -124,6 +124,57 @@ class UsageInfo(BaseModel):
     total_tokens: int = 0
 
 
+MAX_EMBEDDING_INPUTS = 64
+MAX_EMBEDDING_CHARS = 8000
+
+
+class EmbeddingInputType(StrEnum):
+    QUERY = "query"
+    DOCUMENT = "document"
+
+
+class EmbeddingRequest(BaseModel):
+    input: List[str] = Field(min_length=1, max_length=MAX_EMBEDDING_INPUTS)
+    input_type: EmbeddingInputType = Field(
+        default=EmbeddingInputType.DOCUMENT,
+        description="query - запрос сотрудника, document - карточка услуги, пример или статья",
+    )
+    # Векторы считает только локальная модель: provider указывается явно, переключения на другой
+    # провайдер нет, и тексты сотрудников не уходят во внешние API (ИИ-10)
+    provider: LLMProvider = LLMProvider.LOCAL_RAG
+    model: Optional[str] = None
+    source: Optional[str] = Field(default=None, description="Источник запроса: portal и т. п.")
+    request_id: Optional[str] = Field(default=None, description="Внешний ID для трассировки")
+
+    @field_validator("input")
+    @classmethod
+    def _check_texts(cls, texts: List[str]) -> List[str]:
+        for text in texts:
+            if not text.strip():
+                raise ValueError("empty text")
+            if len(text) > MAX_EMBEDDING_CHARS:
+                raise ValueError(f"text longer than {MAX_EMBEDDING_CHARS} characters")
+        return texts
+
+    @field_validator("provider")
+    @classmethod
+    def _no_auto(cls, provider: LLMProvider) -> LLMProvider:
+        if provider == LLMProvider.AUTO:
+            raise ValueError("embeddings need an explicit provider: vectors of one index come from one model")
+        return provider
+
+
+class EmbeddingResponse(BaseModel):
+    # Векторы нормированы к длине 1: косинусная близость - скалярное произведение
+    embeddings: List[List[float]]
+    provider: LLMProvider
+    model: str
+    dimensions: int
+    usage: Optional[UsageInfo] = None
+    latency_ms: int
+    request_id: Optional[str] = None
+
+
 class LLMResponse(BaseModel):
     content: str
     provider: LLMProvider
@@ -183,6 +234,7 @@ class ProviderHealth(BaseModel):
     base_url: Optional[str] = None
     error: Optional[str] = None
     circuit_state: Optional[str] = None
+    embed_model: Optional[str] = None
 
 
 class HealthResponse(BaseModel):

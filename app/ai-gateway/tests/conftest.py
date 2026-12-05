@@ -12,6 +12,8 @@ def make_mock_gateway(provider: LLMProvider) -> MagicMock:
     gateway = MagicMock(spec=BaseLLMGateway)
     gateway.provider = provider
     gateway.default_model = f"{provider}-model"
+    # как у внешних провайдеров: векторы считает только локальный слот
+    gateway.embed_model = None
 
     async def mock_complete(*args, model=None, **kwargs):
         return (

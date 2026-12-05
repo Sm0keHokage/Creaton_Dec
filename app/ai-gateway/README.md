@@ -68,6 +68,10 @@
 | `LOCAL_RAG_THINKING_CONTROL` | `reasoning_effort` | как отключать рассуждения: `reasoning_effort` (Ollama), `chat_template_kwargs` (vLLM, SGLang), `none` |
 | `LOCAL_RAG_IN_AUTO` | false | ставит local_rag первым при `provider: "auto"` |
 | `LOCAL_RAG_API_KEY` | пусто | нужен, только если перед Ollama стоит прокси с авторизацией |
+| `LOCAL_RAG_EMBED_MODEL` | пусто | модель эмбеддингов для `/api/embeddings`, например `bge-m3`; пусто - эндпоинт отвечает 400 |
+| `LOCAL_RAG_EMBED_BASE_URL` | = `LOCAL_RAG_BASE_URL` | отдельный OpenAI-совместимый сервер эмбеддингов (TEI, vLLM) с `/v1` |
+| `LOCAL_RAG_EMBED_TIMEOUT_SECONDS` | 10 | на один запрос векторов |
+| `LOCAL_RAG_EMBED_QUERY_PREFIX`, `LOCAL_RAG_EMBED_DOCUMENT_PREFIX` | пусто | префиксы модели: для e5 - `query: ` и `passage: `, для bge-m3 не нужны |
 
 ## Запрос от rag-service
 
@@ -107,6 +111,32 @@ X-API-Key: <ключ>
 
 Порт Ollama 11434 нельзя открывать в интернет, ключи Ollama не проверяет. Если шлюз и Ollama на разных машинах, связывать их через VPN (Tailscale, WireGuard) и в брандмауэре разрешить порт только из подсети VPN.
 
+## Векторы для поиска портала
+
+Поиск портала сравнивает вектор запроса с векторами карточек услуг (ТЗ, ИИ-2, ИИ-15). Векторы считает модель эмбеддингов слота `local_rag`:
+
+```json
+POST /api/embeddings
+X-API-Key: <ключ>
+
+{"input": ["нужна справка о доходах для банка"], "input_type": "query", "provider": "local_rag", "source": "portal"}
+```
+
+```json
+{"embeddings": [[0.012, -0.034, ...]], "provider": "local_rag", "model": "bge-m3", "dimensions": 1024,
+ "usage": {"prompt_tokens": 9, "completion_tokens": 0, "total_tokens": 9}, "latency_ms": 35, "request_id": null}
+```
+
+- До 64 текстов за запрос, каждый до 8000 символов. Векторы нормированы к длине 1: косинусная близость - скалярное произведение.
+- `input_type`: `query` - запрос сотрудника, `document` (по умолчанию) - название с синонимами, пример формулировки, статья. Шлюз добавляет префикс модели из `LOCAL_RAG_EMBED_QUERY_PREFIX` / `LOCAL_RAG_EMBED_DOCUMENT_PREFIX`.
+- Только локальная модель (ИИ-10): внешний провайдер отвечает 400, `provider: "auto"` - 422. Переключения на другой провайдер нет, и векторы одного индекса всегда из одной модели. `model` в ответе - чтобы портал заметил смену модели и пересчитал векторы.
+- Модель на той же Ollama: `ollama pull bge-m3` на машине с Ollama и `LOCAL_RAG_EMBED_MODEL=bge-m3` в `.env` шлюза. bge-m3 понимает русский, весит около 1,2 ГБ и помещается в видеопамять рядом с моделью ассистента. Отдельный сервер эмбеддингов задаётся `LOCAL_RAG_EMBED_BASE_URL`.
+- Машина с моделью выключена - 502 с причиной в `detail`. После 5 отказов подряд `local_rag` выключается на 60 секунд и для чата, и для векторов: шлюз сразу отвечает 503. Ошибка в ответе модели (модель не скачана) чат не выключает.
+- Журнал запросов (`request_log`) по векторам не пишется: подсказки поиска вызывают эндпоинт на каждый ввод. Число и время запросов - в `/metrics` по пути `/api/embeddings`.
+- Лимит запросов считается по ключу и заголовку `X-Source` (без него - по IP). Портал шлёт векторы со своим `X-Source`, чтобы подсказки поиска не расходовали лимит Помощника.
+
+Проверка: `python scripts/portal_assistant.py embed "справка о доходах для банка" "2-НДФЛ" "вода в кулер"` - модель, размер вектора, время и близость первого текста к остальным. `health` показывает модель эмбеддингов у `local_rag`.
+
 ## API
 
 Все запросы с заголовком `X-API-Key`. Ключи берутся из `ALLOWED_API_KEYS` или из таблицы `api_key`.
@@ -115,6 +145,7 @@ X-API-Key: <ключ>
 |---|---|---|
 | POST | `/api/complete` | ответ целиком |
 | POST | `/api/stream` | ответ через SSE: события `chunk`, `done`, `error` |
+| POST | `/api/embeddings` | векторы текстов, только `local_rag` (см. выше) |
 | GET | `/api/health` | доступность провайдеров |
 | GET/POST/PATCH/DELETE | `/api/prompts` | промпты |
 | GET | `/metrics` | метрики Prometheus |

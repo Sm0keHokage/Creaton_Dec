@@ -100,6 +100,15 @@ class LocalRagSettings(BaseSettings):
     # ставит local_rag первым для provider=auto. Запросы с ПДн всё равно
     # шлём с явным provider=local_rag, тогда в облако они не уйдут
     IN_AUTO: bool = Field(default=False, alias="LOCAL_RAG_IN_AUTO")
+    # Векторы для поиска портала (ИИ-2, ИИ-15) - /api/embeddings. Модель на той же Ollama
+    # (bge-m3) или на отдельном OpenAI-совместимом сервере (TEI, vLLM) по EMBED_BASE_URL.
+    # Пусто - эндпоинт отвечает 400, портал ищет без векторов
+    EMBED_MODEL: Optional[str] = Field(default=None, alias="LOCAL_RAG_EMBED_MODEL")
+    EMBED_BASE_URL: Optional[str] = Field(default=None, alias="LOCAL_RAG_EMBED_BASE_URL")
+    EMBED_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0, alias="LOCAL_RAG_EMBED_TIMEOUT_SECONDS")
+    # e5 ждёт «query: » у запроса и «passage: » у документа, bge-m3 - без префиксов
+    EMBED_QUERY_PREFIX: str = Field(default="", alias="LOCAL_RAG_EMBED_QUERY_PREFIX")
+    EMBED_DOCUMENT_PREFIX: str = Field(default="", alias="LOCAL_RAG_EMBED_DOCUMENT_PREFIX")
 
 
 class Settings(BaseSettings):
