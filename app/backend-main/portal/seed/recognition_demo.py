@@ -301,7 +301,7 @@ async def seed_recognition_demo(session: AsyncSession) -> dict:
         "egorova.n",
         5,
         "scheduled",
-        meeting_at=now - timedelta(days=1),
+        meeting_at=(now + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0),
         proposed_by=eid("egorova.n"),
     )
     await session.flush()
@@ -309,7 +309,7 @@ async def seed_recognition_demo(session: AsyncSession) -> dict:
         CoffeeMessage(
             pair_id=current.id,
             sender_id=eid("egorova.n"),
-            text="Добрый день! Предлагаю созвониться в четверг в 12:00, удобно?",
+            text="Добрый день! Рада нашему знакомству — давайте созвонимся?",
             created_at=now - timedelta(days=4),
         )
     )
