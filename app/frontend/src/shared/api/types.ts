@@ -61,8 +61,7 @@ export type ServiceCard = {
   is_favorite: boolean
   popularity: number
   is_top: boolean
-  business_units: string[] | null
-  available: boolean
+  available?: boolean
 }
 
 export type FormField = {
