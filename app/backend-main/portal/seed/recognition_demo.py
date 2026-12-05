@@ -301,7 +301,8 @@ async def seed_recognition_demo(session: AsyncSession) -> dict:
         "egorova.n",
         5,
         "scheduled",
-        meeting_at=(now + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0),
+        # Встреча вчера в рабочее время: демо ждёт отметки «состоялась», но без ночного таймстампа.
+        meeting_at=(now - timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0),
         proposed_by=eid("egorova.n"),
     )
     await session.flush()
