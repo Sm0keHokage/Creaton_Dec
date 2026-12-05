@@ -45,7 +45,7 @@ const statusTitles: Record<string, string> = {
 
 function formatShort(value: string | null) {
   if (!value) return null
-  return new Date(value).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
+  return new Date(value).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })
 }
 
 function statusTone(status: string) {

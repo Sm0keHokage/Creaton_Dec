@@ -4,7 +4,6 @@ import { useAssistant } from '@/features/assistant/model.ts'
 import { useSession } from '@/features/session/model.ts'
 import { routes } from '@/shared/config/routes.ts'
 import { LoginPage } from '@/pages/login/index.ts'
-import { AssistantLauncher } from '@/widgets/assistant-launcher/index.ts'
 import { AssistantPanel } from '@/widgets/assistant-panel/index.ts'
 import { AppHeader } from '@/widgets/header/ui/AppHeader.tsx'
 import { TabBar } from '@/widgets/tab-bar/ui/TabBar.tsx'
@@ -64,7 +63,6 @@ export function AppLayout() {
           <Outlet />
         </main>
         <TabBar />
-        <AssistantLauncher />
       </div>
       <AssistantPanel />
     </div>
