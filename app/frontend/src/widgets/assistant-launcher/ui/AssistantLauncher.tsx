@@ -9,7 +9,8 @@ export function AssistantLauncher() {
   const setOpen = useAssistant((state) => state.setOpen)
   const visible = open || location.pathname === routes.assistant
 
-  if (visible) return null
+  // На главной помощник уже есть в шапке: плавающая кнопка перекрывает карточку новостей.
+  if (visible || location.pathname === routes.home) return null
 
   return (
     <button

@@ -341,19 +341,17 @@ function Hero({
     <section
       id="onboarding-search"
       className={[
-        'relative overflow-hidden rounded-hero bg-gradient-to-br from-[#075741] via-[#06523F] to-[#043A2D] px-6 py-6 text-white xl:px-8 xl:py-7',
+        'relative rounded-hero bg-gradient-to-br from-[#075741] via-[#06523F] to-[#043A2D] px-6 py-6 text-white xl:px-8 xl:py-7',
         spotlight ? 'z-50 ring-4 ring-white' : '',
       ].join(' ')}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 120 120"
-        className="pointer-events-none absolute -top-10 right-[-20px] h-[330px] w-[330px] opacity-[0.09]"
-      >
-        {[10, 50, 90].map((cy) =>
-          [10, 50, 90].map((cx) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="14" fill="#FFFFFF" />),
-        )}
-      </svg>
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-hero" aria-hidden="true">
+        <svg viewBox="0 0 120 120" className="absolute -top-10 right-[-20px] h-[330px] w-[330px] opacity-[0.09]">
+          {[10, 50, 90].map((cy) =>
+            [10, 50, 90].map((cx) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="14" fill="#FFFFFF" />),
+          )}
+        </svg>
+      </div>
       <div className="relative">
         <h1 className="text-[32px] font-bold tracking-tight xl:text-[38px]">Чем помочь?</h1>
         <form
@@ -974,7 +972,13 @@ function Onboarding({
         className="fixed z-50 w-[320px] rounded-panel bg-white p-5 shadow-card"
         style={place ?? { top: 240, left: 24 }}
       >
-        <span className="absolute -top-1.5 left-10 size-3 rotate-45 rounded-[2px] bg-white" aria-hidden="true" />
+        <span
+          className={[
+            'absolute -top-1.5 size-3 rotate-45 rounded-[2px] bg-white',
+            target === 'assistant' ? 'right-10' : 'left-10',
+          ].join(' ')}
+          aria-hidden="true"
+        />
         <p className="text-xs font-medium text-muted">
           {step + 1} из {total}
         </p>

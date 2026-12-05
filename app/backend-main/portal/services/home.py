@@ -180,16 +180,17 @@ async def secondary_cards(session: AsyncSession, user: CurrentUser, hidden: set[
         )
         if user.is_manager:
             count = await team_thanks_count(session, user)
-            cards.append(
-                SecondaryCard(
-                    key="team",
-                    kind="team",
-                    title="Команда",
-                    text=f"{count} благодарностей за квартал",
-                    count=int(count),
-                    action=BannerAction(label="Открыть дашборд", url="/team"),
+            if count > 0:
+                cards.append(
+                    SecondaryCard(
+                        key="team",
+                        kind="team",
+                        title="Команда",
+                        text=f"{count} благодарностей за квартал",
+                        count=int(count),
+                        action=BannerAction(label="Открыть дашборд", url="/team"),
+                    )
                 )
-            )
         # Баланс гранул теперь отдаётся в /me, чтобы шапка показывала его без отдельного запроса.
     if settings.module_coffee and "coffee" not in hidden:
         from portal.services.coffee import current

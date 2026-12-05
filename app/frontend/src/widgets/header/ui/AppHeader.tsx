@@ -25,7 +25,8 @@ export function AppHeader() {
   const unread = useSession((state) => state.unread)
   const onboardingStep = useSession((state) => state.onboardingStep)
   const parts = (me?.fio ?? '').split(' ').filter(Boolean)
-  const initials = parts.slice(0, 2).map((part) => part[0] ?? '').join('')
+  const initials = [parts[1], parts[0]].map((part) => part?.[0] ?? '').join('')
+  const shortName = [parts[1], parts[0]].filter(Boolean).join(' ')
   const nav = desktopNav.filter((item) => item.to !== routes.thanks || me?.modules.recognition)
   const navigate = useNavigate()
   const assistantOpen = useAssistant((state) => state.open)
@@ -237,7 +238,7 @@ export function AppHeader() {
             <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-xs font-medium text-brand">
               {initials}
             </span>
-            <span className="text-sm font-medium whitespace-nowrap">{me?.fio}</span>
+            <span className="text-sm font-medium whitespace-nowrap">{shortName || me?.fio}</span>
             <ChevronDown className="size-4 text-muted" aria-hidden="true" />
           </Link>
         </div>
