@@ -1,0 +1,17 @@
+.git
+.gitignore
+.idea
+.vscode
+.env
+.env.*
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+postgres_data
+tests
+*.log
+README.md
+xray.json
+xray.example.json

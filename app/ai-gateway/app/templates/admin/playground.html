@@ -1,0 +1,192 @@
+{% extends "admin/base.html" %}
+{% block title %}Playground{% endblock %}
+{% block page_title %}🧪 Playground{% endblock %}
+
+{% block header_actions %}
+  <button type="button"
+          onclick="document.getElementById('history-input').value='[]'; document.getElementById('result').innerHTML='<div class=\'empty-state py-20\'><p class=\'empty-state-icon\'>🤖</p><p class=\'empty-state-title\'>История очищена</p></div>';"
+          class="btn-secondary btn-sm">
+    🗑 Очистить чат
+  </button>
+{% endblock %}
+
+{% block content %}
+
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-6 h-full">
+
+  <div class="space-y-4">
+    <form id="playground-form"
+          hx-post="/admin/playground/run"
+          hx-target="#result"
+          hx-indicator="#run-indicator"
+          hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="history" id="history-input" value="[]">
+      <!-- Промпт -->
+      <div class="card">
+        <h3 class="card-title">Системный промпт</h3>
+
+        <div class="space-y-3">
+          <div class="form-group">
+            <label class="form-label">Промпт из базы</label>
+            <select name="prompt_id"
+                    class="form-select"
+                    hx-get="/admin/playground/prompt-info"
+                    hx-target="#prompt-info"
+                    hx-trigger="change"
+                    onchange="document.getElementById('history-input').value='[]';">
+              <option value="">— Без системного промпта —</option>
+              {% for p in prompts %}
+              <option value="{{ p.id }}"
+                {% if selected_prompt and selected_prompt.id == p.id %}
+                  selected
+                {% endif %}>
+                {{ p.name }}
+                {% if p.source %} · {{ p.source }}{% endif %}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <!-- Инфо о выбранном промпте -->
+          <div id="prompt-info">
+            {% if selected_prompt %}
+            <div class="bg-gray-50 rounded-lg p-3">
+              <div class="flex items-center justify-between mb-2">
+                <p class="text-xs font-medium text-gray-600">
+                  Переменные:
+                </p>
+                {% if selected_prompt.variables %}
+                <div class="flex gap-1">
+                  {% for v in selected_prompt.variables %}
+                    <span class="badge-neutral">{{ v }}</span>
+                  {% endfor %}
+                </div>
+                {% endif %}
+              </div>
+              <details>
+                <summary class="text-xs text-gray-500 cursor-pointer">
+                  Превью промпта
+                </summary>
+                <div class="prompt-preview mt-2">
+                  {{- selected_prompt.content -}}
+                </div>
+              </details>
+            </div>
+            {% endif %}
+          </div>
+
+          <!-- Переменные -->
+          <div class="form-group">
+            <label class="form-label">Переменные (JSON)</label>
+            <textarea name="variables"
+                      class="form-textarea-mono"
+                      rows="3"
+                      placeholder='{"name": "Иван", "phone": "+79001234567", "amount": "500000", "verified": "false"}'>
+            </textarea>
+            <p class="form-hint">JSON объект с переменными для рендеринга</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Сообщение -->
+      <div class="card">
+        <h3 class="card-title">Сообщение пользователя</h3>
+        <textarea name="user_message"
+                  class="form-textarea"
+                  rows="4"
+                  placeholder="Введите сообщение..."
+                  required>
+        </textarea>
+      </div>
+
+      <!-- Настройки модели -->
+      <div class="card">
+        <h3 class="card-title">Параметры запроса</h3>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div class="form-group">
+            <label class="form-label">Провайдер</label>
+            <select name="provider" class="form-select">
+              <option value="auto">🔄 auto (failover)</option>
+              {% for p in providers %}
+              <option value="{{ p }}">{{ p }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Модель</label>
+            <input type="text"
+                   name="model"
+                   class="form-input font-mono"
+                   placeholder="gpt-4o-mini">
+            <p class="form-hint">Оставьте пустым для default</p>
+          </div>
+
+          <div class="form-group col-span-2">
+            <label class="form-label">
+              Temperature:
+              <span id="temp-display"
+                    class="font-mono text-indigo-600">0.7</span>
+            </label>
+            <input type="range"
+                   name="temperature"
+                   min="0" max="2" step="0.05" value="0.7"
+                   class="w-full accent-indigo-600"
+                   oninput="document.getElementById('temp-display').textContent = parseFloat(this.value).toFixed(2)">
+            <div class="flex justify-between text-xs text-gray-400 mt-1">
+              <span>0 (точный)</span>
+              <span>2 (случайный)</span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Max tokens</label>
+            <input type="number"
+                   name="max_tokens"
+                   class="form-input"
+                   value="1000"
+                   min="1"
+                   max="32000">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Приоритет</label>
+            <select name="priority" class="form-select">
+              {% for p in priorities %}
+              <option value="{{ p }}"
+                {% if p == 'balanced' %}selected{% endif %}>
+                {{ p }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Кнопка запуска -->
+      <button type="submit"
+              class="btn-primary btn-lg w-full">
+        <span id="run-indicator" class="htmx-indicator spinner"></span>
+        ▶ Запустить
+      </button>
+
+    </form>
+  </div>
+
+  <div>
+    <div id="result" class="card min-h-[300px] sticky top-24">
+      <div class="empty-state py-20">
+        <p class="empty-state-icon">🤖</p>
+        <p class="empty-state-title">Готов к запуску</p>
+        <p class="empty-state-desc">
+          Настройте параметры и нажмите «Запустить»
+        </p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}

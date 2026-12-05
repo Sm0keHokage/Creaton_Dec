@@ -1,0 +1,106 @@
+{% extends "admin/base.html" %}
+{% block title %}Промпты{% endblock %}
+{% block page_title %}Промпты{% endblock %}
+
+{% block header_actions %}
+  <a href="/admin/prompts/new" class="btn-primary">
+    + Новый промпт
+  </a>
+{% endblock %}
+
+{% block content %}
+
+{% if prompts %}
+<div class="card p-0 overflow-hidden">
+  <table class="table">
+    <thead>
+      <tr class="px-6">
+        <th class="pl-6">Название</th>
+        <th>Источник</th>
+        <th>Переменные</th>
+        <th>Обновлён</th>
+        <th class="pr-6">Действия</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for prompt in prompts %}
+      <tr>
+        <td class="pl-6">
+          <div>
+            <p class="font-medium text-gray-900">{{ prompt.name }}</p>
+            {% if prompt.description %}
+            <p class="text-xs text-gray-400 mt-0.5 max-w-xs truncate">
+              {{ prompt.description }}
+            </p>
+            {% endif %}
+            <div class="flex items-center gap-1 mt-1">
+              <code class="text-[10px] text-gray-400 font-mono select-all"
+                    id="uuid-{{ loop.index }}">{{ prompt.id }}</code>
+              <button type="button"
+                      onclick="navigator.clipboard.writeText('{{ prompt.id }}').then(() => { const el = this; el.textContent='✓'; setTimeout(() => el.textContent='⎘', 1500); })"
+                      class="text-[10px] text-gray-400 hover:text-gray-600 leading-none px-0.5"
+                      title="Скопировать UUID">⎘</button>
+            </div>
+          </div>
+        </td>
+        <td>
+          {% if prompt.source %}
+            <span class="badge-neutral font-mono">{{ prompt.source }}</span>
+          {% else %}
+            <span class="text-gray-300">—</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if prompt.variables %}
+            <div class="flex flex-wrap gap-1">
+              {% for var in prompt.variables %}
+                <span class="badge-neutral">{{ var }}</span>
+              {% endfor %}
+            </div>
+          {% else %}
+            <span class="text-gray-300">—</span>
+          {% endif %}
+        </td>
+        <td class="text-gray-400 text-xs whitespace-nowrap">
+          {{ prompt.updated_at.strftime('%d.%m.%Y %H:%M') }}
+        </td>
+        <td class="pr-6">
+          <div class="flex items-center gap-2">
+            <a href="/admin/prompts/{{ prompt.id }}"
+               class="btn-ghost btn-sm">
+              ✏️ Редактировать
+            </a>
+            <a href="/admin/playground?prompt_id={{ prompt.id }}"
+               class="btn-ghost btn-sm text-indigo-600">
+              🧪 Тест
+            </a>
+            <button
+              hx-delete="/admin/prompts/{{ prompt.id }}?csrf_token={{ csrf_token }}"
+              hx-confirm="Удалить промпт «{{ prompt.name }}»?"
+              hx-target="closest tr"
+              hx-swap="outerHTML swap:0.3s"
+              class="btn-ghost btn-sm text-red-500 hover:bg-red-50">
+              🗑
+            </button>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% else %}
+<div class="card">
+  <div class="empty-state">
+    <p class="empty-state-icon">📝</p>
+    <p class="empty-state-title">Промптов пока нет</p>
+    <p class="empty-state-desc">Создайте первый системный промпт</p>
+    <a href="/admin/prompts/new" class="btn-primary mt-4">
+      + Создать промпт
+    </a>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

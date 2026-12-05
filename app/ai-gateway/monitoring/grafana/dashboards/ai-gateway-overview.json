@@ -1,0 +1,69 @@
+{
+  "uid": "ai-gateway-overview",
+  "title": "ai-gateway overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "HTTP requests",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "sum by (status) (rate(ai_gateway_requests_total[5m]))", "legendFormat": "{{status}}"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Provider attempts",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "sum by (provider,status) (rate(ai_gateway_provider_attempts_total[5m]))", "legendFormat": "{{provider}} {{status}}"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Failovers",
+      "gridPos": {"x": 0, "y": 8, "w": 8, "h": 8},
+      "targets": [
+        {"expr": "sum by (provider) (rate(ai_gateway_failovers_total[5m]))", "legendFormat": "{{provider}}"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Rate limit hits",
+      "gridPos": {"x": 8, "y": 8, "w": 8, "h": 8},
+      "targets": [
+        {"expr": "sum by (scope) (rate(ai_gateway_rate_limit_hits_total[5m]))", "legendFormat": "{{scope}}"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Token usage",
+      "gridPos": {"x": 16, "y": 8, "w": 8, "h": 8},
+      "targets": [
+        {"expr": "sum by (provider,model,type) (rate(ai_gateway_token_usage_total[5m]))", "legendFormat": "{{provider}} {{model}} {{type}}"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Estimated cost USD",
+      "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "sum by (provider,model) (rate(ai_gateway_cost_usd_total[5m]))", "legendFormat": "{{provider}} {{model}}"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Latency avg",
+      "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "sum by (path) (rate(ai_gateway_request_latency_seconds_sum[5m])) / sum by (path) (rate(ai_gateway_request_latency_seconds_count[5m]))", "legendFormat": "{{path}}"}
+      ]
+    }
+  ]
+}

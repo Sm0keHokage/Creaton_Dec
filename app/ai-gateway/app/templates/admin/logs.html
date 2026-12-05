@@ -1,0 +1,94 @@
+{% extends "admin/base.html" %}
+{% block title %}Логи{% endblock %}
+{% block page_title %}Логи запросов{% endblock %}
+
+{% block content %}
+
+<!-- Фильтры -->
+<div class="card mb-4">
+  <form class="flex flex-wrap items-end gap-4"
+        hx-get="/admin/logs"
+        hx-target="#logs-container"
+        hx-push-url="true"
+        hx-trigger="submit, change delay:300ms">
+
+    <div class="form-group min-w-[140px]">
+      <label class="form-label">Провайдер</label>
+      <select name="provider" class="form-select">
+        <option value="">Все</option>
+        <option value="openai"
+          {% if filters.provider == 'openai' %}selected{% endif %}>
+          OpenAI
+        </option>
+        <option value="anthropic"
+          {% if filters.provider == 'anthropic' %}selected{% endif %}>
+          Anthropic
+        </option>
+        <option value="gemini"
+          {% if filters.provider == 'gemini' %}selected{% endif %}>
+          Gemini
+        </option>
+        <option value="local_rag"
+          {% if filters.provider == 'local_rag' %}selected{% endif %}>
+          Local RAG
+        </option>
+      </select>
+    </div>
+
+    <div class="form-group min-w-[160px]">
+      <label class="form-label">Источник</label>
+      <input type="text"
+             name="source"
+             class="form-input"
+             placeholder="portal"
+             value="{{ filters.source or '' }}">
+    </div>
+
+    <div class="form-group min-w-[120px]">
+      <label class="form-label">Статус</label>
+      <select name="success" class="form-select">
+        <option value="">Все</option>
+        <option value="true"
+          {% if filters.success == 'true' %}selected{% endif %}>
+          ✓ Успешные
+        </option>
+        <option value="false"
+          {% if filters.success == 'false' %}selected{% endif %}>
+          ✗ Ошибки
+        </option>
+      </select>
+    </div>
+
+    <div class="form-group min-w-[100px]">
+      <label class="form-label">Лимит</label>
+      <select name="limit" class="form-select">
+        <option value="50">50</option>
+        <option value="100">100</option>
+        <option value="200">200</option>
+      </select>
+    </div>
+
+    <div class="flex gap-2 pb-0.5">
+      <button type="submit" class="btn-primary">
+        🔍 Найти
+      </button>
+      <a href="/admin/logs" class="btn-secondary">
+        Сбросить
+      </a>
+    </div>
+
+    <!-- Индикатор загрузки -->
+    <div class="htmx-indicator pb-0.5">
+      <div class="spinner text-indigo-500"></div>
+    </div>
+  </form>
+</div>
+
+<!-- Таблица логов -->
+<div class="card p-0 overflow-hidden">
+  <div id="logs-container">
+    {% include "admin/partials/logs_table.html" %}
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,256 @@
+{% extends "admin/base.html" %}
+{% block title %}
+  {% if prompt %}Редактировать промпт{% else %}Новый промпт{% endif %}
+{% endblock %}
+{% block page_title %}
+  {% if prompt %}Редактировать: {{ prompt.name }}{% else %}Новый промпт{% endif %}
+{% endblock %}
+
+{% block header_actions %}
+  <a href="/admin/prompts" class="btn-secondary btn-sm">
+    ← Назад
+  </a>
+  {% if prompt %}
+  <a href="/admin/playground?prompt_id={{ prompt.id }}"
+     class="btn-ghost btn-sm text-indigo-600">
+    🧪 Тест в Playground
+  </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+
+  <!-- Форма редактирования -->
+  <div class="xl:col-span-2">
+    <div class="card">
+      <form method="POST"
+            action="{% if prompt %}/admin/prompts/{{ prompt.id }}{% else %}/admin/prompts/new{% endif %}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="space-y-5">
+
+          <!-- Название -->
+          <div class="form-group">
+            <label class="form-label" for="name">
+              Название <span class="text-red-500">*</span>
+            </label>
+            <input id="name"
+                   type="text"
+                   name="name"
+                   class="form-input"
+                   placeholder="Например: Ассистент Сервисного портала"
+                   value="{{ prompt.name if prompt else '' }}"
+                   required>
+          </div>
+
+          <!-- Описание -->
+          <div class="form-group">
+            <label class="form-label" for="description">Описание</label>
+            <input id="description"
+                   type="text"
+                   name="description"
+                   class="form-input"
+                   placeholder="Краткое описание назначения промпта"
+                   value="{{ prompt.description if prompt and prompt.description else '' }}">
+          </div>
+
+          <!-- Источник -->
+          <div class="form-group">
+            <label class="form-label" for="source">Источник</label>
+            <input id="source"
+                   type="text"
+                   name="source"
+                   class="form-input"
+                   placeholder="portal"
+                   value="{{ prompt.source if prompt and prompt.source else '' }}">
+            <p class="form-hint">
+              Привязка к сайту/сервису (опционально)
+            </p>
+          </div>
+
+          <!-- Переменные -->
+          <div class="form-group">
+            <label class="form-label" for="variables">Переменные</label>
+            <input id="variables"
+                   type="text"
+                   name="variables"
+                   class="form-input font-mono"
+                   placeholder="name, phone, amount, verified"
+                   value="{{ prompt.variables | join(', ') if prompt and prompt.variables else '' }}">
+            <p class="form-hint">
+              Через запятую. В тексте используйте
+              <code class="bg-gray-100 px-1 rounded">{{ '{{' }} variable {{ '}}' }}</code>
+            </p>
+          </div>
+
+          <!-- Текст промпта -->
+          <div class="form-group">
+            <label class="form-label" for="content">
+              Текст промпта <span class="text-red-500">*</span>
+            </label>
+            <textarea id="content"
+                      name="content"
+                      class="form-textarea-mono"
+                      rows="20"
+                      placeholder="Ты — Екатерина, менеджер по работе с клиентами...
+
+Используй переменные Jinja2:
+{{ '{{' }} name {{ '}}' }} — имя клиента
+{{ '{{' }} phone {{ '}}' }} — телефон
+{% if verified %}...{% endif %} — условие"
+                      required>{{ prompt.content if prompt else '' }}</textarea>
+            <p class="form-hint">
+              Поддерживается синтаксис Jinja2:
+              <code class="bg-gray-100 px-1 rounded">{{ '{{' }} var {{ '}}' }}</code>
+              и
+              <code class="bg-gray-100 px-1 rounded">
+                {%- raw -%}{% if condition %}...{% endif %}{%- endraw -%}
+              </code>
+            </p>
+          </div>
+
+        </div>
+
+        <!-- Кнопки -->
+        <div class="flex items-center gap-3 mt-6 pt-5 border-t border-gray-100">
+          <button type="submit" class="btn-primary">
+            {% if prompt %}💾 Сохранить{% else %}✅ Создать{% endif %}
+          </button>
+          <a href="/admin/prompts" class="btn-secondary">
+            Отмена
+          </a>
+          {% if prompt %}
+          <button type="button"
+                  hx-delete="/admin/prompts/{{ prompt.id }}?csrf_token={{ csrf_token }}"
+                  hx-confirm="Удалить промпт «{{ prompt.name }}»?"
+                  hx-push-url="/admin/prompts"
+                  class="btn-danger ml-auto">
+            🗑 Удалить
+          </button>
+          {% endif %}
+        </div>
+
+      </form>
+    </div>
+  </div>
+
+  <!-- Правая панель: статистика + превью -->
+  <div class="space-y-4">
+
+    {% if prompt %}
+    <!-- UUID / API использование -->
+    <div class="card">
+      <h3 class="card-title">Prompt ID</h3>
+      <div class="bg-gray-50 rounded-lg p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <code class="text-xs text-gray-700 font-mono break-all select-all">{{ prompt.id }}</code>
+          <button type="button"
+                  onclick="navigator.clipboard.writeText('{{ prompt.id }}').then(() => { this.textContent='✓ Скопировано'; setTimeout(() => this.textContent='⎘ Копировать', 2000); })"
+                  class="btn-ghost btn-sm text-xs shrink-0">
+            ⎘ Копировать
+          </button>
+        </div>
+        <details class="group">
+          <summary class="text-xs text-gray-400 cursor-pointer hover:text-gray-600 select-none">
+            Пример запроса к API
+          </summary>
+          <pre class="mt-2 text-[10px] text-gray-600 bg-white border border-gray-200 rounded p-2 overflow-x-auto leading-relaxed">POST /api/complete
+{
+  "messages": [
+    {"role": "user", "content": "..."}
+  ],
+  "prompt_id": "{{ prompt.id }}",
+  "prompt_variables": {
+    "name": "Иван",
+    "phone": "+79001234567"
+  }
+}</pre>
+        </details>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if prompt and stats %}
+    <!-- Статистика -->
+    <div class="card">
+      <h3 class="card-title">Статистика (7 дн.)</h3>
+      <div class="space-y-3">
+        <div class="flex justify-between items-center">
+          <span class="text-sm text-gray-500">Запросов</span>
+          <span class="font-semibold">{{ stats.total }}</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-sm text-gray-500">Токенов</span>
+          <span class="font-semibold">{{ "{:,}".format(stats.tokens) }}</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-sm text-gray-500">Avg Latency</span>
+          <span class="font-semibold">{{ stats.avg_latency }} ms</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-sm text-gray-500">Успешных</span>
+          <span class="font-semibold text-emerald-600">
+            {{ stats.success_rate }}%
+          </span>
+        </div>
+      </div>
+
+      {% if stats.by_model %}
+      <div class="mt-4 pt-4 border-t border-gray-100">
+        <p class="text-xs font-semibold text-gray-500 uppercase
+                  tracking-wider mb-3">По моделям</p>
+        <div class="space-y-2">
+          {% for m in stats.by_model %}
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="badge-provider">{{ m.provider }}</span>
+              <span class="text-xs text-gray-400 font-mono ml-1">
+                {{ m.model }}
+              </span>
+            </div>
+            <span class="text-xs text-gray-500">{{ m.requests }} req</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Подсказка по Jinja2 -->
+    <div class="card bg-indigo-50 border-indigo-100">
+      <h3 class="card-title text-indigo-900">💡 Синтаксис Jinja2</h3>
+      <div class="space-y-2 text-xs text-indigo-800 font-mono">
+        <div>
+          <p class="text-indigo-500 mb-0.5">Переменная:</p>
+          <code class="bg-indigo-100 px-2 py-1 rounded block">
+            {{ '{{' }} name {{ '}}' }}
+          </code>
+        </div>
+        <div>
+          <p class="text-indigo-500 mb-0.5">Условие:</p>
+          <code class="bg-indigo-100 px-2 py-1 rounded block leading-relaxed">
+            {%- raw -%}
+            {% if verified %}
+              Верифицирован
+            {% else %}
+              Нет
+            {% endif %}
+            {%- endraw -%}
+          </code>
+        </div>
+        <div>
+          <p class="text-indigo-500 mb-0.5">Фильтр:</p>
+          <code class="bg-indigo-100 px-2 py-1 rounded block">
+            {{ '{{' }} amount | int {{ '}}' }}
+          </code>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}

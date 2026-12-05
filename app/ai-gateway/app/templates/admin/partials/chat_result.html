@@ -1,0 +1,88 @@
+<div class="chat-result space-y-4">
+
+  {% if error %}
+  <div class="alert-error">
+    <span class="text-lg">⚠️</span>
+    <div>
+      <p class="font-semibold">Ошибка</p>
+      <p class="mt-0.5">{{ error }}</p>
+    </div>
+  </div>
+
+  {% else %}
+    {% if sessions is defined %}
+    <div id="chat-sessions-list" hx-swap-oob="true" class="space-y-2">
+      {% for s in sessions %}
+      <div class="flex items-center gap-1">
+        <a href="/admin/chat/{{ s.id }}"
+           class="nav-link flex-1 truncate {% if s.id == active_session_id %}active{% endif %}">
+          {{ s.title }}
+        </a>
+        <form method="post" action="/admin/chat/{{ s.id }}/delete"
+              onsubmit="return confirm('Удалить чат «{{ s.title }}»?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn-ghost btn-sm text-red-500" title="Удалить">✕</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <script>
+        var container = document.getElementById('chat-result');
+        if (container) container.scrollTop = container.scrollHeight;
+    </script>
+
+    {% for msg in messages %}
+    <div class="flex flex-col {% if msg.role == 'user' %}items-end{% else %}items-start{% endif %}">
+        <div class="max-w-[85%] rounded-2xl px-4 py-2 text-sm
+            {% if msg.role == 'user' %}
+                bg-indigo-600 text-white rounded-tr-none
+            {% else %}
+                bg-white border border-gray-200 text-gray-800 rounded-tl-none shadow-sm
+            {% endif %}">
+
+            <p class="text-[10px] uppercase font-bold mb-1 {% if msg.role == 'user' %}text-indigo-200{% else %}text-gray-400{% endif %}">
+                {{ msg.role }}
+            </p>
+
+            {% if msg.content is string %}
+                <div class="whitespace-pre-wrap leading-relaxed">{{ msg.content }}</div>
+            {% else %}
+                {% for part in msg.content %}
+                    {% if part.type == 'text' and part.text %}
+                        <div class="whitespace-pre-wrap leading-relaxed mb-2">{{ part.text }}</div>
+                    {% elif part.type == 'image_url' %}
+                        <img src="{{ part.image_url.url }}"
+                             class="max-w-[220px] max-h-[220px] rounded-lg border border-white/30 mb-2">
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+
+  <!-- Метрики последнего ответа -->
+  <div class="grid grid-cols-2 gap-3">
+    <div class="card-sm text-center">
+      <p class="text-xs text-gray-400 mb-1">Токены</p>
+      <p class="font-semibold text-sm">
+        {% if usage and usage.total_tokens %}
+          {{ usage.total_tokens }}
+          <span class="text-xs text-gray-400 font-normal block">
+            ↑{{ usage.prompt_tokens }} ↓{{ usage.completion_tokens }}
+          </span>
+        {% else %}
+          <span class="text-gray-400">—</span>
+        {% endif %}
+      </p>
+    </div>
+    <div class="card-sm text-center">
+      <p class="text-xs text-gray-400 mb-1">Latency</p>
+      <p class="font-semibold text-sm">{{ latency }} ms</p>
+    </div>
+  </div>
+  <p class="text-xs text-gray-400 font-mono">Модель: {{ model }}</p>
+
+  {% endif %}
+</div>

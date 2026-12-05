@@ -1,0 +1,133 @@
+{% if logs %}
+<div class="overflow-x-auto">
+  <table class="table">
+    <thead>
+      <tr>
+        <th class="pl-6">Время</th>
+        <th>Источник</th>
+        <th>Провайдер / Модель</th>
+        <th class="text-right">Инпут</th>
+        <th class="text-right">Аутпут</th>
+        <th class="text-right">Всего</th>
+        <th class="text-right">Latency</th>
+        <th>Тип</th>
+        <th class="pr-6">Статус</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for log in logs %}
+      <tr class="group">
+        <td class="pl-6 text-gray-400 text-xs whitespace-nowrap">
+          {{ log.created_at }}
+          {% if log.request_id %}
+          <span class="block font-mono text-[10px] text-gray-300 truncate max-w-[90px]"
+                title="request_id: {{ log.request_id }}">
+            {{ log.request_id }}
+          </span>
+          {% endif %}
+        </td>
+        <td class="max-w-[140px]">
+          {% if log.source %}
+            <span class="font-mono text-xs text-gray-600 truncate block"
+                  title="{{ log.source }}">
+              {{ log.source }}
+            </span>
+          {% else %}
+            <span class="text-gray-300">—</span>
+          {% endif %}
+        </td>
+        <td>
+          <span class="badge-provider">{{ log.provider }}</span>
+          <span class="font-mono text-[10px] text-gray-400 block truncate max-w-[150px] mt-0.5"
+                title="{{ log.model }}">
+            {{ log.model }}
+          </span>
+        </td>
+        <td class="text-right">
+          {% if log.prompt_tokens %}
+            <span class="text-xs text-blue-600 font-medium">
+              {{ "{:,}".format(log.prompt_tokens) }}
+            </span>
+          {% else %}
+            <span class="text-gray-300 text-xs">—</span>
+          {% endif %}
+        </td>
+        <td class="text-right">
+          {% if log.completion_tokens %}
+            <span class="text-xs text-emerald-600 font-medium">
+              {{ "{:,}".format(log.completion_tokens) }}
+            </span>
+          {% else %}
+            <span class="text-gray-300 text-xs">—</span>
+          {% endif %}
+        </td>
+        <td class="text-right">
+          <span class="font-medium text-xs">
+            {{ "{:,}".format(log.total_tokens) }}
+          </span>
+        </td>
+        <td class="text-right text-gray-500 text-xs whitespace-nowrap">
+          {% if log.latency_ms >= 5000 %}
+            <span class="text-red-500 font-medium">{{ log.latency_ms }} ms</span>
+          {% elif log.latency_ms >= 2000 %}
+            <span class="text-amber-500">{{ log.latency_ms }} ms</span>
+          {% else %}
+            {{ log.latency_ms }} ms
+          {% endif %}
+        </td>
+        <td>
+          {% if log.is_stream %}
+            <span class="badge-stream">stream</span>
+          {% else %}
+            <span class="badge-neutral">sync</span>
+          {% endif %}
+        </td>
+        <td class="pr-6">
+          {% if log.success %}
+            <span class="badge-success">✓ OK</span>
+          {% else %}
+            <span class="badge-error"
+                  title="{{ log.error or 'Unknown error' }}">
+              ✗ ERR
+            </span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="px-6 py-3 border-t border-gray-100 bg-gray-50 flex items-center justify-between">
+  <p class="text-xs text-gray-400">
+    Показано {{ logs | length }} записей
+  </p>
+  <div class="flex items-center gap-4 text-xs text-gray-400">
+    <span>
+      Инпут:
+      <span class="text-blue-600 font-medium">
+        {{ "{:,}".format(logs | sum(attribute='prompt_tokens')) }}
+      </span>
+    </span>
+    <span>
+      Аутпут:
+      <span class="text-emerald-600 font-medium">
+        {{ "{:,}".format(logs | sum(attribute='completion_tokens')) }}
+      </span>
+    </span>
+    <span>
+      Всего токенов:
+      <span class="font-medium text-gray-600">
+        {{ "{:,}".format(logs | sum(attribute='total_tokens')) }}
+      </span>
+    </span>
+  </div>
+</div>
+
+{% else %}
+<div class="empty-state py-16">
+  <p class="empty-state-icon">📭</p>
+  <p class="empty-state-title">Логов нет</p>
+  <p class="empty-state-desc">Попробуйте изменить фильтры</p>
+</div>
+{% endif %}

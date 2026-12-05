@@ -1,0 +1,24 @@
+{% if prompt %}
+<div class="bg-gray-50 rounded-lg p-3">
+  <div class="flex items-center justify-between mb-2">
+    <p class="text-xs font-medium text-gray-600">Переменные:</p>
+    {% if prompt.variables %}
+    <div class="flex gap-1 flex-wrap">
+      {% for v in prompt.variables %}
+        <span class="badge-neutral">{{ v }}</span>
+      {% endfor %}
+    </div>
+    {% else %}
+    <span class="text-xs text-gray-400">нет</span>
+    {% endif %}
+  </div>
+  <details>
+    <summary class="text-xs text-gray-500 cursor-pointer hover:text-gray-700">
+      Превью промпта
+    </summary>
+    <div class="prompt-preview mt-2">{{ prompt.content }}</div>
+  </details>
+</div>
+{% else %}
+<p class="text-xs text-gray-400">Промпт не выбран</p>
+{% endif %}

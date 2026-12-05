@@ -1,0 +1,185 @@
+{% extends "admin/base.html" %}
+{% block title %}Chat (Local LLM){% endblock %}
+{% block page_title %}💬 Chat — Local LLM{% endblock %}
+
+{% block header_actions %}
+  <form method="post" action="/admin/chat/new" class="inline flex items-center gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <select name="provider" class="form-select" style="width:auto;">
+      {% for p in available_providers %}
+      <option value="{{ p.value }}">{{ p.label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn-secondary btn-sm">➕ Новый чат</button>
+  </form>
+{% endblock %}
+
+{% block content %}
+
+{% if not available %}
+<div class="alert-error">
+  <span class="text-lg">⚠️</span>
+  <div>
+    <p class="font-semibold">Локальная модель не настроена</p>
+    <p class="mt-0.5">Задайте <code>LOCAL_RAG_BASE_URL</code> в .env и перезапустите шлюз.</p>
+  </div>
+</div>
+{% else %}
+
+<div class="grid grid-cols-1 xl:grid-cols-5 gap-6 h-full">
+
+  <div class="xl:col-span-1 space-y-2" id="chat-sessions-list">
+    {% for s in sessions %}
+    <div class="flex items-center gap-1">
+      <a href="/admin/chat/{{ s.id }}"
+         class="nav-link flex-1 truncate {% if active_session and s.id == active_session.id %}active{% endif %}">
+        {{ s.title }}
+      </a>
+      <form method="post" action="/admin/chat/{{ s.id }}/delete"
+            onsubmit="return confirm('Удалить чат «{{ s.title }}»?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn-ghost btn-sm text-red-500" title="Удалить">✕</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="xl:col-span-1 space-y-4">
+    <form id="chat-form"
+          hx-post="/admin/chat/{{ active_session.id }}/send"
+          hx-target="#chat-result"
+          hx-indicator="#chat-run-indicator"
+          hx-encoding="multipart/form-data"
+          hx-swap="innerHTML"
+          onsubmit="setTimeout(() => { document.getElementById('chat-message').value=''; document.getElementById('file-preview').innerHTML=''; document.getElementById('chat-files').value=''; document.getElementById('chat-folder').value=''; }, 0);">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="card">
+        <h3 class="card-title">Модель</h3>
+        <p class="text-sm text-gray-700 font-semibold">{{ active_session.provider }}</p>
+        <p class="text-sm text-gray-500 font-mono">{{ model }}</p>
+        <p class="form-hint">Провайдер фиксируется при создании чата.</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Сообщение</h3>
+        <textarea id="chat-message"
+                  name="user_message"
+                  class="form-textarea"
+                  rows="4"
+                  placeholder="Введите сообщение..."></textarea>
+
+        <div class="form-group mt-3">
+          <label class="form-label">Файлы (до {{ max_images }}) — картинки видит модель, текстовые вставляются как текст</label>
+          <div class="flex gap-2">
+            <input type="file"
+                   id="chat-files"
+                   name="files"
+                   multiple
+                   class="form-input flex-1"
+                   onchange="previewFiles()">
+            <label class="btn-secondary btn-sm whitespace-nowrap" style="cursor:pointer;">
+              📁 Папка
+              <input type="file"
+                     id="chat-folder"
+                     name="files"
+                     webkitdirectory
+                     directory
+                     multiple
+                     style="display:none;"
+                     onchange="previewFiles()">
+            </label>
+          </div>
+          <div id="file-preview" class="flex flex-wrap gap-2 mt-2"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Параметры</h3>
+        <div class="grid grid-cols-2 gap-4">
+          <div class="form-group">
+            <label class="form-label">
+              Temperature:
+              <span id="chat-temp-display" class="font-mono text-indigo-600">0.7</span>
+            </label>
+            <input type="range"
+                   name="temperature"
+                   min="0" max="2" step="0.05" value="0.7"
+                   class="w-full accent-indigo-600"
+                   oninput="document.getElementById('chat-temp-display').textContent = parseFloat(this.value).toFixed(2)">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Max tokens</label>
+            <input type="number"
+                   name="max_tokens"
+                   class="form-input"
+                   value="8000"
+                   min="1"
+                   max="1000000">
+            <p class="form-hint">Ограничено реальным max_model_len провайдера — большие значения бэкенд сам обрежет/отклонит.</p>
+          </div>
+          <div class="form-group col-span-2">
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="enable_thinking" value="true">
+              🧠 Режим рассуждений (thinking) — точнее, но заметно медленнее
+            </label>
+            <p class="form-hint">Выключено по умолчанию — быстрый обычный ответ. Включайте только для сложных вопросов.</p>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-primary btn-lg w-full">
+        <span id="chat-run-indicator" class="htmx-indicator spinner"></span>
+        ▶ Отправить
+      </button>
+    </form>
+  </div>
+
+  <div class="xl:col-span-3">
+    <div id="chat-result" class="card min-h-[400px] max-h-[75vh] overflow-y-auto sticky top-24">
+      {% if messages %}
+        {% include "admin/partials/chat_result.html" %}
+      {% else %}
+      <div class="empty-state py-20">
+        <p class="empty-state-icon">🤖</p>
+        <p class="empty-state-title">Начните диалог</p>
+        <p class="empty-state-desc">Текст, картинки и файлы — можно закинуть хоть целую папку</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+
+<script>
+  function previewFiles() {
+    const preview = document.getElementById('file-preview');
+    preview.innerHTML = '';
+    const files = [
+      ...Array.from(document.getElementById('chat-files').files),
+      ...Array.from(document.getElementById('chat-folder').files),
+    ];
+    files.forEach(file => {
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = document.createElement('img');
+          img.src = e.target.result;
+          img.title = file.name;
+          img.className = 'w-16 h-16 object-cover rounded-lg border border-gray-200';
+          preview.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+      } else {
+        const chip = document.createElement('span');
+        chip.className = 'badge-neutral text-xs';
+        chip.textContent = '📄 ' + file.name;
+        preview.appendChild(chip);
+      }
+    });
+  }
+</script>
+
+{% endif %}
+
+{% endblock %}

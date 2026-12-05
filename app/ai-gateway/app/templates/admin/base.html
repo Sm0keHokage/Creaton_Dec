@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}LLM Gateway{% endblock %} — Admin</title>
+  <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body class="h-full">
+
+<div class="layout">
+
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="sidebar-logo-icon">L</div>
+      <div>
+        <p class="sidebar-logo-text">LLM Gateway</p>
+        <p class="sidebar-logo-sub">Admin Panel</p>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <p class="sidebar-section-label">Основное</p>
+
+      <a href="/admin/dashboard"
+         class="nav-link {% if 'dashboard' in request.url.path %}active{% endif %}">
+        <span class="nav-icon">📊</span> Дашборд
+      </a>
+      <a href="/admin/prompts"
+         class="nav-link {% if 'prompts' in request.url.path %}active{% endif %}">
+        <span class="nav-icon">📝</span> Промпты
+      </a>
+      <a href="/admin/playground"
+         class="nav-link {% if 'playground' in request.url.path %}active{% endif %}">
+        <span class="nav-icon">🧪</span> Playground
+      </a>
+      <a href="/admin/chat"
+         class="nav-link {% if 'chat' in request.url.path %}active{% endif %}">
+        <span class="nav-icon">💬</span> Chat (Local LLM)
+      </a>
+      <a href="/admin/logs"
+         class="nav-link {% if 'logs' in request.url.path %}active{% endif %}">
+        <span class="nav-icon">📋</span> Логи
+      </a>
+
+      <div class="border-t mt-4 pt-4" style="border-color:#1f2937">
+        <p class="sidebar-section-label">API</p>
+        <a href="/docs" target="_blank" class="nav-link">
+          <span class="nav-icon">📖</span> Swagger
+        </a>
+        <a href="/admin/health" class="nav-link">
+          <span class="nav-icon">💚</span> Health
+        </a>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <a href="/admin/logout" class="nav-link danger">
+        <span class="nav-icon">🚪</span> Выйти
+      </a>
+    </div>
+  </aside>
+
+  <!-- Основной контент -->
+  <div class="main-wrapper">
+    <header class="page-header">
+      <h1>{% block page_title %}{% endblock %}</h1>
+      <div class="flex items-center gap-2">
+        {% block header_actions %}{% endblock %}
+      </div>
+    </header>
+
+    <main class="page-content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+</div>
+</body>
+</html>

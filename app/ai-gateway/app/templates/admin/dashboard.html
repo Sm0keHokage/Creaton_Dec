@@ -1,0 +1,166 @@
+{% extends "admin/base.html" %}
+{% block title %}Дашборд{% endblock %}
+{% block page_title %}Дашборд{% endblock %}
+
+{% block header_actions %}
+  <div class="flex gap-1.5">
+    {% for d in [1, 7, 30] %}
+    <a href="/admin/dashboard?days={{ d }}"
+       class="{% if days == d %}btn-primary btn-sm{% else %}btn-secondary btn-sm{% endif %}">
+      {{ d }} дн.
+    </a>
+    {% endfor %}
+  </div>
+{% endblock %}
+
+{% block content %}
+
+<!-- Метрики -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+  <div class="metric-card">
+    <p class="metric-label">Запросов</p>
+    <p class="metric-value">{{ stats.total_requests }}</p>
+    <p class="metric-sub">за {{ days }} дн.</p>
+  </div>
+  <div class="metric-card">
+    <p class="metric-label">Токенов (всего)</p>
+    <p class="metric-value">
+      {% if stats.total_tokens >= 1000000 %}
+        {{ "%.1f"|format(stats.total_tokens / 1000000) }}M
+      {% elif stats.total_tokens >= 1000 %}
+        {{ "%.1f"|format(stats.total_tokens / 1000) }}K
+      {% else %}
+        {{ stats.total_tokens }}
+      {% endif %}
+    </p>
+    <p class="metric-sub">
+      <span class="text-blue-500">↑{{ "{:,}".format(stats.total_prompt_tokens) }}</span>
+      <span class="text-emerald-500 ml-1">↓{{ "{:,}".format(stats.total_completion_tokens) }}</span>
+    </p>
+  </div>
+  <div class="metric-card">
+    <p class="metric-label">Avg Latency</p>
+    <p class="metric-value">{{ stats.avg_latency }}</p>
+    <p class="metric-sub">миллисекунд</p>
+  </div>
+  <div class="metric-card">
+    <p class="metric-label">Ошибок</p>
+    <p class="metric-value {% if stats.failed_requests > 0 %}text-red-500{% endif %}">
+      {{ stats.failed_requests }}
+    </p>
+    <p class="metric-sub">
+      {% if stats.total_requests > 0 %}
+        {{ "%.1f"|format(stats.failed_requests / stats.total_requests * 100) }}%
+      {% else %}
+        0%
+      {% endif %}
+    </p>
+  </div>
+</div>
+
+<!-- Провайдеры + Источники -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+
+  <!-- По провайдерам -->
+  <div class="card">
+    <h3 class="card-title">По провайдерам</h3>
+    {% if stats.by_provider %}
+    <div class="table-wrapper">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Провайдер</th>
+            <th class="text-right">Запросов</th>
+            <th class="text-right text-blue-500">Инпут</th>
+            <th class="text-right text-emerald-500">Аутпут</th>
+            <th class="text-right">Всего</th>
+            <th class="text-right">Avg ms</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in stats.by_provider %}
+          <tr>
+            <td><span class="badge-provider">{{ p.provider }}</span></td>
+            <td class="text-right font-medium">{{ p.requests }}</td>
+            <td class="text-right text-blue-600 text-xs">
+              {{ "{:,}".format(p.prompt_tokens) }}
+            </td>
+            <td class="text-right text-emerald-600 text-xs">
+              {{ "{:,}".format(p.completion_tokens) }}
+            </td>
+            <td class="text-right text-gray-500 text-xs">
+              {{ "{:,}".format(p.tokens) }}
+            </td>
+            <td class="text-right text-gray-500">{{ p.avg_latency }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state py-8">
+      <p class="empty-state-icon">📭</p>
+      <p class="empty-state-desc">Нет данных за период</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Топ источников -->
+  <div class="card">
+    <h3 class="card-title">Топ источников</h3>
+    {% if stats.by_source %}
+    <div class="table-wrapper">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Источник</th>
+            <th class="text-right">Запросов</th>
+            <th class="text-right text-blue-500">Инпут</th>
+            <th class="text-right text-emerald-500">Аутпут</th>
+            <th class="text-right">Всего</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in stats.by_source %}
+          <tr>
+            <td class="font-mono text-xs text-gray-600 max-w-[140px] truncate"
+                title="{{ s.source }}">
+              {{ s.source or "—" }}
+            </td>
+            <td class="text-right font-medium">{{ s.requests }}</td>
+            <td class="text-right text-blue-600 text-xs">
+              {{ "{:,}".format(s.prompt_tokens) }}
+            </td>
+            <td class="text-right text-emerald-600 text-xs">
+              {{ "{:,}".format(s.completion_tokens) }}
+            </td>
+            <td class="text-right text-gray-500 text-xs">
+              {{ "{:,}".format(s.tokens) }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state py-8">
+      <p class="empty-state-icon">📭</p>
+      <p class="empty-state-desc">Нет данных за период</p>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<!-- Последние запросы -->
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="card-title mb-0">Последние запросы</h3>
+    <a href="/admin/logs" class="text-sm text-indigo-600 hover:underline">
+      Все логи →
+    </a>
+  </div>
+  {% include "admin/partials/logs_table.html" %}
+</div>
+
+{% endblock %}

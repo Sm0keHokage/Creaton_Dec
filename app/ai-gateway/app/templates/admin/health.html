@@ -1,0 +1,50 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Health Check{% endblock %}
+
+{% block content %}
+<div class="container mx-auto px-4 py-8">
+    <h1 class="text-2xl font-bold mb-6">🏥 Health Check</h1>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {% for provider, info in providers.items() %}
+        <div class="bg-white rounded-lg shadow p-6 border-l-4 
+            {% if info.available %}border-green-500{% else %}border-red-500{% endif %}">
+            
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-lg font-semibold">{{ provider }}</h2>
+                {% if info.available %}
+                    <span class="px-2 py-1 bg-green-100 text-green-800 text-sm rounded-full">
+                        ✅ Online
+                    </span>
+                {% else %}
+                    <span class="px-2 py-1 bg-red-100 text-red-800 text-sm rounded-full">
+                        ❌ Offline
+                    </span>
+                {% endif %}
+            </div>
+
+            <div class="text-sm text-gray-600">
+                <p><span class="font-medium">Модель:</span> {{ info.model or "—" }}</p>
+                {% if info.error %}
+                    <p class="mt-2 text-red-600">
+                        <span class="font-medium">Ошибка:</span> {{ info.error }}
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if not providers %}
+    <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+        <p class="text-yellow-800">⚠️ Нет доступных провайдеров</p>
+    </div>
+    {% endif %}
+
+    <div class="mt-6">
+        <a href="/admin/dashboard" 
+           class="text-blue-600 hover:underline">← Вернуться на дашборд</a>
+    </div>
+</div>
+{% endblock %}

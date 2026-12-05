@@ -1,0 +1,158 @@
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '1.0'
+    environment:
+      - POSTGRES_USER=${DB_USER:-llm_user}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME:-llm_gateway}
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # прокси до внешних API, нужен только с PROXY_ENABLED=true:
+  # cp xray.example.json xray.json, вписать свои данные, docker compose --profile proxy up -d
+  xray:
+    image: teddysun/xray:latest
+    container_name: ai-gateway-xray
+    profiles:
+      - proxy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: '0.5'
+    volumes:
+      - type: bind
+        source: ./xray.json
+        target: /etc/xray/config.json
+        read_only: true
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 10808 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  llm_gateway:
+    build: .
+    image: ${IMAGE_TAG:-ai-gateway:local}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '2.0'
+        reservations:
+          memory: 256M
+    command: >
+      sh -c "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8100 --proxy-headers --forwarded-allow-ips='*'"
+    ports:
+      - "8100:8100"
+    # чтобы из контейнера достучаться до Ollama на хосте (на линуксе само не резолвится)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - internal_net
+    env_file:
+      - .env
+    environment:
+      SERVICE_HOST: "0.0.0.0"
+      DB_HOST: db
+      DB_PORT: "5432"
+      PROXY_ENABLED: "${PROXY_ENABLED:-false}"
+      PROXY_URL: "socks5://xray:10808"
+      RATE_LIMIT_BACKEND: "${RATE_LIMIT_BACKEND:-redis}"
+      REDIS_URL: "redis://redis:6379/0"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    profiles:
+      - observability
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - internal_net
+    depends_on:
+      - llm_gateway
+
+  grafana:
+    image: grafana/grafana-oss:11.3.1
+    restart: unless-stopped
+    profiles:
+      - observability
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-change-me}"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - internal_net
+    depends_on:
+      - prometheus
+
+networks:
+  internal_net:
+    driver: bridge
+
+volumes:
+  redis_data:
+  prometheus_data:
+  grafana_data:

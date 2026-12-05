@@ -1,0 +1,111 @@
+<div class="playground-result space-y-4">
+
+  {% if error %}
+  <div class="alert-error">
+    <span class="text-lg">⚠️</span>
+    <div>
+      <p class="font-semibold">Ошибка</p>
+      <p class="mt-0.5">{{ error }}</p>
+    </div>
+  </div>
+
+  {% else %}
+    <input type="hidden" name="history" id="history-input"
+               value='{{ full_history_json }}'
+               hx-swap-oob="true">
+
+        <script>
+            var container = document.getElementById('result');
+            if (container) container.scrollTop = container.scrollHeight;
+        </script>
+    {% for msg in messages %}
+            <div class="flex flex-col {% if msg.role == 'user' %}items-end{% else %}items-start{% endif %}">
+                <div class="max-w-[85%] rounded-2xl px-4 py-2 text-sm
+                    {% if msg.role == 'user' %}
+                        bg-indigo-600 text-white rounded-tr-none
+                    {% else %}
+                        bg-white border border-gray-200 text-gray-800 rounded-tl-none shadow-sm
+                    {% endif %}">
+
+                    <p class="text-[10px] uppercase font-bold mb-1 {% if msg.role == 'user' %}text-indigo-200{% else %}text-gray-400{% endif %}">
+                        {{ msg.role }}
+                    </p>
+
+                    <div class="whitespace-pre-wrap leading-relaxed">{{ msg.content }}</div>
+                </div>
+            </div>
+        {% endfor %}
+
+  <!-- Метрики -->
+  <div class="grid grid-cols-3 gap-3">
+    <div class="card-sm text-center">
+      <p class="text-xs text-gray-400 mb-1">Провайдер</p>
+      <span class="badge-provider">{{ provider }}</span>
+    </div>
+    <div class="card-sm text-center">
+      <p class="text-xs text-gray-400 mb-1">Токены</p>
+      <p class="font-semibold text-sm">
+        {% if usage and usage.total_tokens %}
+          {{ usage.total_tokens }}
+          <span class="text-xs text-gray-400 font-normal block">
+            ↑{{ usage.prompt_tokens }} ↓{{ usage.completion_tokens }}
+          </span>
+        {% else %}
+          <span class="text-gray-400">—</span>
+        {% endif %}
+      </p>
+    </div>
+    <div class="card-sm text-center">
+      <p class="text-xs text-gray-400 mb-1">Latency</p>
+      <p class="font-semibold text-sm">
+        {{ latency }} ms
+      </p>
+    </div>
+  </div>
+
+  <!-- Модель -->
+  <p class="text-xs text-gray-400 font-mono">
+    Модель: {{ model }}
+  </p>
+
+  <!-- Промпт (сворачиваемый) -->
+  {% if rendered_prompt %}
+  <details class="group">
+    <summary class="flex items-center gap-2 text-sm text-gray-500
+                    cursor-pointer hover:text-gray-700 select-none">
+      <span class="group-open:rotate-90 transition-transform">���</span>
+      Системный промпт (после рендеринга)
+    </summary>
+    <div class="prompt-preview mt-2">{{ rendered_prompt }}</div>
+  </details>
+  {% endif %}
+
+  <!-- Ответ -->
+  <div>
+    <div class="flex items-center justify-between mb-2">
+      <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+        Ответ модели
+      </p>
+      <button onclick="copyResult()"
+              class="btn-ghost btn-sm text-xs">
+        📋 Копировать
+      </button>
+    </div>
+    <div id="response-content" class="response-block">
+      {{ response_text }}
+    </div>
+  </div>
+
+  <script>
+    function copyResult() {
+      const text = document.getElementById('response-content').innerText;
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = event.target;
+        btn.textContent = '✅ Скопировано';
+        setTimeout(() => btn.textContent = '📋 Копировать', 2000);
+      });
+    }
+  </script>
+
+  {% endif %}
+</div>
