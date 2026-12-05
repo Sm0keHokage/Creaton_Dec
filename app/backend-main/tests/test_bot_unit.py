@@ -222,3 +222,8 @@ async def test_smalltalk_does_not_search_catalog():
     thanks = await smalltalk(_FakeSession(), user, "Спасибо")
     assert thanks is not None and "Пожалуйста" in thanks.messages[0].text
     assert await smalltalk(_FakeSession(), user, "привет, не работает принтер") is None
+    from portal.services.bot import strip_greeting
+
+    assert strip_greeting("Привет, не работает принтер") == "не работает принтер"
+    assert strip_greeting("Добрый день! нужна справка") == "нужна справка"
+    assert strip_greeting("привет") == "привет"

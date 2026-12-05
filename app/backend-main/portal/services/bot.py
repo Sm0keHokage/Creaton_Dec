@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import Awaitable
 from datetime import timedelta
@@ -52,6 +53,12 @@ GREETINGS = {
 }
 THANKS = {"спасибо", "благодарю", "спс", "thanks", "thank you"}
 BYE = {"пока", "до свидания", "до встречи", "bye"}
+# «Привет, не работает принтер» - приветствие в начале не должно мешать поиску
+GREETING_PREFIX = re.compile(
+    r"^\s*(привет|приветствую|здравствуйте|здравствуй|добрый день|добрый вечер|доброе утро|"
+    r"доброго дня|хай|hello|hi)\s*[!,.:;\-–—]?\s*",
+    re.IGNORECASE,
+)
 FEEDBACK_BUTTONS = [
     BotButton(label="Это помогло", action="helped"),
     BotButton(label="Не помогло", action="not_helped"),
@@ -90,6 +97,12 @@ async def quick_buttons(session: AsyncSession) -> list[BotButton]:
 def first_name(user: CurrentUser) -> str:
     parts = user.employee.fio.split()
     return parts[1] if len(parts) > 1 else user.employee.fio
+
+
+def strip_greeting(text: str) -> str:
+    """Убирает приветствие в начале, если после него есть содержательный запрос."""
+    cleaned = GREETING_PREFIX.sub("", text, count=1).strip()
+    return cleaned if len(cleaned) >= 3 else text.strip()
 
 
 async def smalltalk(session: AsyncSession, user: CurrentUser, text: str) -> BotReply | None:
@@ -456,6 +469,7 @@ async def message(
     if small is not None:
         await session.commit()
         return small
+    text = strip_greeting(text)
     request = AssistRequest(
         message=text,
         history=history,
