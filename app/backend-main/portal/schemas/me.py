@@ -44,6 +44,7 @@ class MeOut(ApiModel):
     is_manager: bool
     is_finance_function: bool
     roles: list[str]
+    balance: int | None = Field(None, description="Гранулы, если модуль признания включён")
     settings: SettingsOut
     notification_types: list[NotificationTypeOut]
     modules: Modules

@@ -189,12 +189,19 @@ async def frequent(session: AsyncSession, user: CurrentUser) -> Frequent:
         items = []
         for sid in pick_history(counts, services, user.is_finance_function, business_unit):
             last = await session.scalar(
-                select(Ticket.id)
+                select(Ticket)
                 .where(Ticket.employee_id == user.id, Ticket.service_id == sid)
                 .order_by(Ticket.created_at.desc())
                 .limit(1)
             )
-            items.append(FrequentItem(card(services[sid]), counts[sid], last))
+            items.append(
+                FrequentItem(
+                    card(services[sid]),
+                    counts[sid],
+                    last.id if last else None,
+                    last.created_at if last else None,
+                )
+            )
         if items:
             return Frequent("history", "Подобрано по вашим заявкам", items)
 

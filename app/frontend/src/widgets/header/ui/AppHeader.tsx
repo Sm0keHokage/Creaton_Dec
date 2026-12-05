@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { Bell, CheckCheck, ChevronDown } from 'lucide-react'
+import { Bell, CheckCheck, ChevronDown, Sprout } from 'lucide-react'
 import ruta from '@/shared/assets/ruta.png'
 import { notifications, readAllNotifications, readNotification } from '@/shared/api/portal.ts'
 import type { NotificationItem } from '@/shared/api/types.ts'
@@ -94,7 +94,7 @@ export function AppHeader() {
         assistantHighlighted ? 'z-50' : 'z-40',
       ].join(' ')}
     >
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-6 px-5 xl:pr-[var(--dock,12rem)]">
+      <div className="mx-auto flex h-20 max-w-[1344px] items-center gap-6 px-6 xl:pr-[var(--dock,12rem)]">
         <BrandMark />
 
         <nav className="hidden items-center gap-1 xl:flex" aria-label="Разделы портала">
@@ -108,7 +108,7 @@ export function AppHeader() {
                 aria-current={active ? 'page' : undefined}
                 className={[
                   'inline-flex h-10 items-center gap-2 rounded-control px-3 text-sm font-medium whitespace-nowrap',
-                  active ? 'text-brand' : 'text-ink hover:bg-canvas',
+                  active ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-canvas',
                 ].join(' ')}
               >
                 {item.label}
@@ -123,8 +123,18 @@ export function AppHeader() {
         </nav>
 
         <div className="ml-auto hidden items-center gap-2 xl:flex">
+          {me?.balance != null ? (
+            <Link
+              to={routes.grains}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-sm font-medium text-brand"
+            >
+              <Sprout className="size-4" aria-hidden="true" />
+              {me.balance} гранул
+            </Link>
+          ) : null}
           <button
             type="button"
+            id="onboarding-assistant"
             aria-expanded={assistantVisible}
             onClick={() => {
               if (assistantVisible) {
@@ -135,12 +145,12 @@ export function AppHeader() {
               setAssistantOpen(true)
             }}
             className={[
-              'inline-flex h-10 items-center gap-2 rounded-full bg-[#EEF3FF] pr-4 pl-1.5 text-sm font-medium text-ink',
+              'inline-flex h-12 items-center gap-2 rounded-full bg-[#E9F0FF] pr-5 pl-1.5 text-sm font-medium text-[#1E3A8A]',
               assistantHighlighted ? 'ring-2 ring-brand ring-offset-2' : assistantVisible ? 'ring-2 ring-[#C9D4F5]' : '',
             ].join(' ')}
           >
-            <img src={ruta} alt="" className="size-7 object-contain" />
-            Помощник
+            <img src={ruta} alt="" className="size-9 object-contain" />
+            ИИ-помощник
           </button>
           <div className="relative" ref={notesRef}>
             <button

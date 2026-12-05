@@ -22,6 +22,12 @@ from portal.services.profile import NOTIFICATION_TYPES, get_settings_row, notifi
 router = APIRouter(tags=["Профиль"])
 
 
+async def _balance(session: AsyncSession, user: CurrentUser) -> int:
+    from portal.services.recognition import balance
+
+    return await balance(session, user.id)
+
+
 async def build_me(session: AsyncSession, user: CurrentUser) -> MeOut:
     row = await get_settings_row(session, user.id)
     await session.commit()
@@ -49,6 +55,7 @@ async def build_me(session: AsyncSession, user: CurrentUser) -> MeOut:
         is_manager=user.is_manager,
         is_finance_function=user.is_finance_function,
         roles=sorted(user.roles),
+        balance=await _balance(session, user) if settings.module_recognition else None,
         settings=SettingsOut(
             hide_from_feed=row.hide_from_feed,
             onboarding_done=row.onboarding_done,

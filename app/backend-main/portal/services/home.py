@@ -2,13 +2,13 @@
 
 from datetime import timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import extract, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.clock import utcnow
 from portal.config import get_settings
 from portal.domain.user import CurrentUser
-from portal.models import WAITING_STATUSES, News, Service, Ticket
+from portal.models import WAITING_STATUSES, News, Service, Thanks, Ticket
 from portal.schemas.home import (
     Banner,
     BannerAction,
@@ -139,21 +139,34 @@ async def news_for(session: AsyncSession, user: CurrentUser, limit: int = 5) -> 
 
 
 async def secondary_cards(session: AsyncSession, user: CurrentUser, hidden: set[str]) -> list[SecondaryCard]:
-    """Блоки признания и кофе - во второстепенной колонке, свёрнуты; без модулей их нет."""
+    """Блоки признания и кофе - во второстепенной колонке; без модулей их нет."""
     settings = get_settings()
     cards: list[SecondaryCard] = []
     if settings.module_recognition:
         from portal.services.leaders import team_thanks_count
-        from portal.services.recognition import balance
 
-        grains = await balance(session, user.id)
+        year = utcnow().year
+        received = (
+            await session.scalar(
+                select(func.count())
+                .select_from(Thanks)
+                .where(
+                    Thanks.recipient_id == user.id,
+                    Thanks.status == "released",
+                    extract("year", Thanks.created_at) == year,
+                )
+            )
+            or 0
+        )
         cards.append(
             SecondaryCard(
                 key="recognition",
                 kind="recognition",
-                title="Урожай вклада",
-                text=f"На балансе {grains} гранул",
-                action=BannerAction(label="Поблагодарить коллегу", url="/thanks/new"),
+                title="Благодарности",
+                text="Коллега помог с задачей? Отметьте его вклад.",
+                count=int(received),
+                caption=f"в {year} году",
+                action=BannerAction(label="Поблагодарить", url="/thanks/new"),
             )
         )
         if user.is_manager:
@@ -162,10 +175,13 @@ async def secondary_cards(session: AsyncSession, user: CurrentUser, hidden: set[
                 SecondaryCard(
                     key="team",
                     kind="team",
-                    title=f"Команда: {count} благодарностей за квартал",
+                    title="Команда",
+                    text=f"{count} благодарностей за квартал",
+                    count=int(count),
                     action=BannerAction(label="Открыть дашборд", url="/team"),
                 )
             )
+        # Баланс гранул теперь отдаётся в /me, чтобы шапка показывала его без отдельного запроса.
     if settings.module_coffee and "coffee" not in hidden:
         from portal.services.coffee import current
 
@@ -178,6 +194,7 @@ async def secondary_cards(session: AsyncSession, user: CurrentUser, hidden: set[
                 kind="coffee",
                 title="Кофе с коллегой",
                 text=text,
+                caption="15 минут с коллегой из другого подразделения",
                 hideable=True,
                 action=BannerAction(label="Открыть", url="/coffee"),
             )

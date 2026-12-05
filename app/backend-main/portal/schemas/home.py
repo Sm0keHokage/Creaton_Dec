@@ -11,6 +11,7 @@ class FrequentItemOut(ApiModel):
     service: ServiceCard
     count: int
     last_ticket_id: int | None = Field(None, description="Для «Повторить»")
+    last_at: datetime | None = Field(None, description="Когда подавали последнюю заявку")
 
 
 class FrequentOut(ApiModel):
@@ -63,6 +64,8 @@ class SecondaryCard(ApiModel):
     kind: str = Field(description="recognition | team | coffee")
     title: str
     text: str | None = None
+    count: int | None = Field(None, description="Число благодарностей за год или в команде")
+    caption: str | None = Field(None, description="Подпись под числом: «в 2026 году»")
     collapsed: bool = True
     hideable: bool = False
     action: BannerAction | None = None

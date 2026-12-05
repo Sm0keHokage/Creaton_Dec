@@ -28,6 +28,7 @@ export type Me = {
   is_manager: boolean
   is_finance_function: boolean
   roles: string[]
+  balance: number | null
   settings: {
     hide_from_feed: boolean
     onboarding_done: boolean
@@ -318,6 +319,8 @@ export type SecondaryCard = {
   kind: string
   title: string
   text: string | null
+  count?: number | null
+  caption?: string | null
   collapsed: boolean
   hideable: boolean
   action: BannerAction | null
@@ -329,7 +332,7 @@ export type HomeResponse = {
   frequent: {
     basis: string
     caption: string
-    items: { service: ServiceCard; count: number; last_ticket_id: number | null }[]
+    items: { service: ServiceCard; count: number; last_ticket_id: number | null; last_at: string | null }[]
   }
   tickets: TicketShort[]
   categories: Category[]
