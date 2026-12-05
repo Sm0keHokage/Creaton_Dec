@@ -4,6 +4,8 @@
 # Использование:
 #   ./scripts/coffee-pair-all.sh
 #   SEED=42 ./scripts/coffee-pair-all.sh
+#   PERSONAS_ONLY=1 ./scripts/coffee-pair-all.sh
+#   ./scripts/coffee-pair-personas.sh
 #   MEETING=2026-12-10T15:00:00+05:00 ./scripts/coffee-pair-all.sh
 #
 # Скрипт:
@@ -22,11 +24,16 @@ MEETING="${MEETING:-}"
 FORMAT="${FORMAT:-online}"
 SEED="${SEED:-}"
 SHUFFLES="${SHUFFLES:-300}"
+PERSONAS_ONLY="${PERSONAS_ONLY:-0}"
 SSH_TARGET="${SSH_TARGET:-root@185.20.225.245}"
 STAND_DIR="${STAND_DIR:-/srv/creaton_dec}"
 
 if [ "$FORMAT" != "online" ] && [ "$FORMAT" != "onsite" ]; then
   echo "FORMAT должен быть online или onsite" >&2
+  exit 2
+fi
+if [ "$PERSONAS_ONLY" != "0" ] && [ "$PERSONAS_ONLY" != "1" ]; then
+  echo "PERSONAS_ONLY должен быть 0 или 1" >&2
   exit 2
 fi
 if [ -n "$SEED" ] && [[ ! "$SEED" =~ ^[0-9]+$ ]]; then
@@ -43,6 +50,7 @@ remote_cmd="cd $(printf '%q' "$STAND_DIR") && docker compose exec -T \
   -e PAIR_FORMAT=$(printf '%q' "$FORMAT") \
   -e PAIR_SEED=$(printf '%q' "$SEED") \
   -e PAIR_SHUFFLES=$(printf '%q' "$SHUFFLES") \
+  -e PAIR_PERSONAS_ONLY=$(printf '%q' "$PERSONAS_ONLY") \
   backend python -"
 
 ssh "$SSH_TARGET" "$remote_cmd" <<'PY'
@@ -61,11 +69,13 @@ from portal.db import dispose_engine, session_factory
 from portal.models import ACTIVE_PAIR_STATUSES, CoffeePair, CoffeeProfile, Employee
 from portal.services.notifications import notify, send_pending_push
 from portal.services.recognition import department_map
+from portal.settings import BASE_DIR
 
 MEETING = os.environ.get("PAIR_MEETING", "").strip()
 FORMAT = os.environ.get("PAIR_FORMAT", "online").strip()
 SEED = os.environ.get("PAIR_SEED", "").strip()
 SHUFFLES = max(int(os.environ.get("PAIR_SHUFFLES", "300")), 1)
+PERSONAS_ONLY = os.environ.get("PAIR_PERSONAS_ONLY", "0") == "1"
 
 
 class PairError(Exception):
@@ -103,6 +113,17 @@ async def main() -> None:
                     )
                 ).all()
             )
+            missing_personas: list[str] = []
+            if PERSONAS_ONLY:
+                personas_path = BASE_DIR / "data" / "demo" / "personas.json"
+                if not personas_path.exists():
+                    raise PairError(f"Нет файла тестовых персон: {personas_path}")
+                persona_logins = {
+                    item["ad_login"] for item in json.loads(personas_path.read_text(encoding="utf-8"))
+                }
+                found = {employee.ad_login for employee in employees}
+                missing_personas = sorted(persona_logins - found)
+                employees = [employee for employee in employees if employee.ad_login in persona_logins]
             if len(employees) < 2:
                 raise PairError("Нужно хотя бы два активных сотрудника")
 
@@ -239,10 +260,12 @@ async def main() -> None:
             await send_pending_push(session, notifications)
 
             result = {
+                "scope": "personas" if PERSONAS_ONLY else "all",
                 "pairs_created": len(created),
                 "participants": len(employees),
                 "closed_active_pairs": len(old_pairs),
                 "unmatched": unmatched,
+                "missing_personas": missing_personas,
                 "same_department_pairs": same_department,
                 "cross_site_pairs": cross_site,
                 "recent_pairs": recent_pairs,
