@@ -514,7 +514,7 @@ function PairView({
         )
       ) : null}
       {pair.status === 'done' ? (
-        <Link to={routes.home} className={`${textButton} mt-4 inline-block`}>
+        <Link to={routes.home} className={`${textButton} mt-4 block`}>
           На главную
         </Link>
       ) : null}
