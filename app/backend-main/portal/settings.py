@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     # Выключатель на случай, если локальная модель недоступна: поиск продолжит работать как раньше.
     ai_gateway_classify: bool = True
     ai_gateway_classify_limit: int = 3
+    # Векторный поиск портала через /api/embeddings шлюза. Выключен по умолчанию:
+    # включаем после замера на testset.csv и только с локальной моделью эмбеддингов.
+    rag_vector_enabled: bool = False
+    rag_vector_model: str = "bge-m3"
+    rag_vector_timeout_ms: int = 1500
 
     # Почта: stub - письма пишутся в лог, smtp - отправка через SMTP-сервер
     mail_mode: str = "stub"

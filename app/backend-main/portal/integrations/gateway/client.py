@@ -44,6 +44,27 @@ class GatewayClient:
             raise GatewayError(f"шлюз ответил {response.status_code}: {response.text[:300]}")
         return response.json()
 
+    async def embed(
+        self, texts: list[str], input_type: str = "document", model: str | None = None
+    ) -> tuple[list[list[float]], str]:
+        """Векторы только локальной модели: шлюз не пускает внешних провайдеров в /api/embeddings."""
+        body: dict[str, Any] = {
+            "input": texts,
+            "input_type": input_type,
+            "provider": "local_rag",
+            "source": "portal",
+        }
+        if model:
+            body["model"] = model
+        response = await self.client.post("/api/embeddings", json=body)
+        if response.status_code >= 400:
+            raise GatewayError(f"шлюз ответил {response.status_code}: {response.text[:300]}")
+        data = response.json()
+        vectors = data.get("embeddings")
+        if not isinstance(vectors, list) or len(vectors) != len(texts):
+            raise GatewayError("шлюз вернул неверное число векторов")
+        return vectors, str(data.get("model") or model or "")
+
     async def health(self) -> dict[str, Any]:
         response = await self.client.get("/api/health")
         response.raise_for_status()

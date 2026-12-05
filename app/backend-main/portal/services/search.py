@@ -12,6 +12,7 @@ from portal.config import get_settings
 from portal.domain.rag import HitOrder
 from portal.domain.search import Hit, RankedHit, Weights
 from portal.domain.user import CurrentUser
+from portal.integrations.gateway.provider import get_gateway
 from portal.integrations.rag.provider import get_http_rag
 from portal.models import Category, SearchLog, Service
 from portal.observability.metrics import RAG_FALLBACKS, SEARCHES
@@ -64,7 +65,22 @@ async def find_hits(
 
     Свой индекс отдаёт запас кандидатов: при равной релевантности на границе выдачи решает оценка ФТ-7.
     """
+    settings = get_settings()
     local_limit = max(limit * 4, 20)
+    if settings.rag_vector_enabled and not prefix:
+        from portal.search import vector as vector_search
+
+        gateway = get_gateway()
+        if gateway is not None:
+            try:
+                hits = await asyncio.wait_for(
+                    vector_search.search(index, query, local_limit, gateway, settings.rag_vector_model),
+                    timeout=settings.rag_vector_timeout_ms / 1000,
+                )
+            except TimeoutError:
+                hits = None
+            if hits:
+                return with_exact(hits, index.exact_hits(query)), False
     rag = get_http_rag()
     if rag is not None:
         try:
