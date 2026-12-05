@@ -10,6 +10,14 @@ import { BrandMark } from '@/shared/ui/brand-mark/BrandMark.tsx'
 import { useAssistant } from '@/features/assistant/model.ts'
 import { useSession } from '@/features/session/model.ts'
 
+function grainsLabel(count: number) {
+  const mod10 = count % 10
+  const mod100 = count % 100
+  if (mod10 === 1 && mod100 !== 11) return `${count} гранула`
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} гранулы`
+  return `${count} гранул`
+}
+
 export function AppHeader() {
   const location = useLocation()
   const me = useSession((state) => state.me)
@@ -129,7 +137,7 @@ export function AppHeader() {
               className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-sm font-medium text-brand"
             >
               <Sprout className="size-4" aria-hidden="true" />
-              {me.balance} гранул
+              {grainsLabel(me.balance)}
             </Link>
           ) : null}
           <button
@@ -146,7 +154,7 @@ export function AppHeader() {
             }}
             className={[
               'inline-flex h-12 items-center gap-2 rounded-full bg-[#E9F0FF] pr-5 pl-1.5 text-sm font-medium text-[#1E3A8A]',
-              assistantHighlighted ? 'ring-2 ring-brand ring-offset-2' : assistantVisible ? 'ring-2 ring-[#C9D4F5]' : '',
+              assistantHighlighted ? 'ring-4 ring-white' : assistantVisible ? 'ring-2 ring-[#C9D4F5]' : '',
             ].join(' ')}
           >
             <img src={ruta} alt="" className="size-9 object-contain" />

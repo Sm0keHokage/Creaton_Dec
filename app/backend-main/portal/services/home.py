@@ -31,20 +31,29 @@ SEARCH_HINT = "Например: не печатает принтер"
 ONBOARDING_STEPS = [
     OnboardingStep(
         target="search",
-        title="Пишите своими словами",
-        text="Например, «не печатает принтер» или «справка 2-НДФЛ» - портал сам найдёт услугу.",
+        title="Ищите своими словами",
+        text="Напишите, что случилось, — поиск поймёт синонимы и опечатки.",
     ),
     OnboardingStep(
         target="favorites",
-        title="Избранное и частые",
-        text="Нажмите на звезду у услуги, и она появится на главной. Частые заявки подбираются сами.",
+        title="Соберите своё избранное",
+        text="Нажмите на звезду у услуги — она появится здесь. До 8 услуг, порядок меняется перетаскиванием.",
     ),
     OnboardingStep(
         target="assistant",
-        title="Не знаете, как назвать услугу?",
-        text="Спросите Помощника: он подберёт услугу и заполнит заявку.",
+        title="Не знаете, как назвать услугу? Спросите помощника",
+        text="Рута подберёт услугу и оформит заявку из вашего текста.",
     ),
 ]
+
+
+def search_hint(user: CurrentUser) -> str:
+    """Подсказка в поиске под роль: новичок, финансист или остальные."""
+    if user.is_newbie():
+        return "Например, нужен доступ к почте"
+    if user.is_finance_function:
+        return "Например, нужен акт сверки"
+    return "Например, не работает 1С"
 
 
 async def rule_newbie(session: AsyncSession, user: CurrentUser) -> list[Banner]:
@@ -55,8 +64,8 @@ async def rule_newbie(session: AsyncSession, user: CurrentUser) -> list[Banner]:
             key="howto",
             kind="howto",
             title="Как подать заявку за 30 секунд",
-            text="Напишите, что случилось, в строке поиска - или спросите Помощника.",
-            action=BannerAction(label="Показать как", kind="onboarding"),
+            text="Покажем на примере справки 2-НДФЛ: найти услугу, проверить поля, отправить.",
+            action=BannerAction(label="Начать знакомство", kind="onboarding"),
         )
     ]
 
@@ -218,7 +227,7 @@ async def build_home(session: AsyncSession, user: CurrentUser) -> HomeResponse:
     settings = get_settings()
     await session.commit()
     return HomeResponse(
-        search_hint=SEARCH_HINT,
+        search_hint=search_hint(user),
         favorites=await list_favorites(session, user),
         frequent=FrequentOut(
             basis=freq.basis,

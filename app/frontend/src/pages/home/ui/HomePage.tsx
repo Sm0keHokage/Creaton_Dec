@@ -41,6 +41,15 @@ import { CategoryGlyph } from './glyphs.tsx'
 const favoriteLimit = 8
 const categoriesOnHome = ['finance', 'access', 'systems', 'tech', 'hr', 'office']
 
+const categoryLabel: Record<string, string> = {
+  finance: 'Финансы и ЭДО',
+  access: 'Доступы и учётные записи',
+  systems: 'Программы',
+  tech: 'Техника и принтеры',
+  hr: 'Кадровые услуги',
+  office: 'Офис и транспорт',
+}
+
 const categoryArt: Record<string, string> = {
   finance: financeArt,
   access: accessArt,
@@ -162,7 +171,7 @@ export function HomePage() {
       setHighlightId(service.id)
       setFavoriteNote(null)
       setData((current) => (current ? { ...current, favorites: list } : current))
-      setToast(`Услуга «${service.name}» добавлена в избранное`)
+      setToast(`«${service.name}» добавлена в Избранное`)
     } catch (reason) {
       setFavoriteNote(errorText(reason))
     }
@@ -198,7 +207,7 @@ export function HomePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1344px] flex-col gap-4 px-6 py-6 xl:pr-[var(--dock,12rem)]">
-      <p className="text-[24px] font-bold tracking-tight sm:text-[28px]">Добрый день, {givenName(me.fio)}</p>
+      <p className="text-[30px] font-bold tracking-tight sm:text-[34px]">Добрый день, {givenName(me.fio)}</p>
 
       <div className={showSide ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]' : ''}>
         <div className="flex min-w-0 flex-col gap-4">
@@ -513,6 +522,7 @@ function TeamCard({ card }: { card: SecondaryCard }) {
   return (
     <section className="rounded-panel bg-white p-4 shadow-card">
       <CardHeader icon={<Users className="size-4" />} title={card.title} />
+      <p className="mt-0.5 text-xs text-muted">Видно руководителю</p>
       <div className="mt-3 rounded-card bg-canvas px-3 py-3">
         <p className="text-lg font-bold text-brand">{card.count ?? 0} благодарностей</p>
         <p className="mt-0.5 text-xs text-muted">за квартал</p>
@@ -577,7 +587,7 @@ function Favorites({
   const [order, setOrder] = useState<ServiceCard[]>(items)
   const [saving, setSaving] = useState(false)
   const shown = editing ? order.filter((service) => items.some((item) => item.id === service.id)) : items
-  const visible = shown.slice(0, 5)
+  const visible = shown
 
   function startEdit() {
     setOrder(items)
@@ -747,7 +757,7 @@ function Frequent({ data }: { data: HomeResponse }) {
                 }
                 className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand"
               >
-                <RotateCcw className="size-4" aria-hidden="true" />
+                {item.last_ticket_id ? <RotateCcw className="size-4" aria-hidden="true" /> : null}
                 {item.last_ticket_id ? 'Повторить' : 'Подать'}
               </Link>
             </li>
@@ -788,9 +798,15 @@ function Tickets({ tickets, activeCount, waiting }: { tickets: TicketShort[]; ac
       ) : null}
 
       {tickets.length === 0 ? (
-        <div className="flex flex-col items-start gap-3 py-4">
-          <p className="text-sm text-muted">У вас пока нет заявок. Когда оформите первую, здесь будет видно этап и следующий шаг.</p>
-          <Link to={routes.catalog} className="inline-flex h-10 items-center rounded-control border border-line px-4 text-sm font-medium hover:bg-canvas">
+        <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
+          <span className="grid size-11 place-items-center rounded-full bg-brand-soft text-brand">
+            <FileText className="size-5" aria-hidden="true" />
+          </span>
+          <p className="text-base font-bold">У вас пока нет заявок</p>
+          <p className="max-w-[280px] text-sm leading-relaxed text-muted">
+            Когда оформите первую, здесь будет видно этап и следующий шаг.
+          </p>
+          <Link to={routes.catalog} className="mt-2 inline-flex h-10 items-center rounded-control border border-line px-4 text-sm font-medium hover:bg-canvas">
             Открыть каталог
           </Link>
         </div>
@@ -856,7 +872,9 @@ function Categories({ categories }: { categories: Category[] }) {
             to={routes.category(String(category.id))}
             className="relative flex h-[92px] overflow-hidden rounded-card bg-canvas p-3 transition hover:bg-brand-soft/60"
           >
-            <span className="relative z-10 max-w-[105px] text-sm leading-snug font-medium">{category.name}</span>
+            <span className="relative z-10 max-w-[105px] text-sm leading-snug font-medium">
+              {categoryLabel[category.code] ?? category.name}
+            </span>
             <img
               src={categoryArt[category.code] ?? financeArt}
               alt=""
@@ -870,7 +888,7 @@ function Categories({ categories }: { categories: Category[] }) {
 }
 
 function Banner({ banner, onAction }: { banner: HomeBanner; onAction: () => void }) {
-  const eyebrow = banner.kind === 'waiting' ? 'Заявка' : banner.kind === 'howto' ? 'Новичок' : 'Подсказка'
+  const eyebrow = banner.kind === 'waiting' ? 'Заявка' : banner.kind === 'howto' ? 'Новичкам' : 'Подсказка'
   return (
     <section className="flex items-center gap-4 rounded-panel bg-[#E7F6F1] px-5 py-4">
       {banner.kind === 'howto' ? (
@@ -948,6 +966,7 @@ function Onboarding({
         className="fixed z-50 w-[320px] rounded-panel bg-white p-5 shadow-card"
         style={place ?? { top: 240, left: 24 }}
       >
+        <span className="absolute -top-1.5 left-10 size-3 rotate-45 rounded-[2px] bg-white" aria-hidden="true" />
         <p className="text-xs font-medium text-muted">
           {step + 1} из {total}
         </p>
@@ -958,7 +977,7 @@ function Onboarding({
             Пропустить
           </button>
           <button type="button" onClick={onNext} className="h-9 rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
-            {step >= total - 1 ? 'Готово' : 'Дальше'}
+            {step >= total - 1 ? 'Готово' : 'Далее'}
           </button>
         </div>
       </div>
