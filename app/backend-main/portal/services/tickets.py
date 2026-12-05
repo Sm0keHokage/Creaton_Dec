@@ -439,12 +439,9 @@ async def create_free_form(
     с заголовка, сохраняем только его продолжение.
     """
     full_description = (description or "").strip() or text
-    if not full_description.startswith(text):
+    if not full_description.casefold().startswith(text.casefold()):
         full_description = f"{text}\n\n{full_description}" if full_description else text
-    if full_description.startswith(text):
-        remainder = full_description[len(text) :].strip(" \n—-")
-    else:
-        remainder = full_description
+    remainder = full_description[len(text) :].strip(" \n—-")
     stored_description = remainder or None
     suggested = await suggest_category(session, full_description, suggested_category_id)
     chosen = await session.get(Category, category_id) if category_id else suggested
