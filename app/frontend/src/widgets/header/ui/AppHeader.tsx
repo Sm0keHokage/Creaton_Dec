@@ -1,6 +1,9 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { Bell, ChevronDown } from 'lucide-react'
+import { Bell, CheckCheck, ChevronDown } from 'lucide-react'
 import ruta from '@/shared/assets/ruta.png'
+import { notifications, readAllNotifications, readNotification } from '@/shared/api/portal.ts'
+import type { NotificationItem } from '@/shared/api/types.ts'
 import { desktopNav, isNavActive } from '@/shared/config/navigation.ts'
 import { routes } from '@/shared/config/routes.ts'
 import { BrandMark } from '@/shared/ui/brand-mark/BrandMark.tsx'
@@ -22,6 +25,67 @@ export function AppHeader() {
   const setAssistantOpen = useAssistant((state) => state.setOpen)
   const assistantVisible = assistantOpen || location.pathname === routes.assistant
   const assistantHighlighted = onboardingStep === 2
+  const [notesOpen, setNotesOpen] = useState(false)
+  const [notes, setNotes] = useState<NotificationItem[] | null>(null)
+  const [notesError, setNotesError] = useState<string | null>(null)
+  const notesRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!notesOpen) return
+    const close = (event: MouseEvent) => {
+      if (!notesRef.current?.contains(event.target as Node)) setNotesOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNotesOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [notesOpen])
+
+  async function loadNotes() {
+    setNotesError(null)
+    try {
+      const page = await notifications(20)
+      setNotes(page.items)
+    } catch {
+      setNotesError('Не получилось загрузить уведомления.')
+    }
+  }
+
+  function toggleNotes() {
+    const next = !notesOpen
+    setNotesOpen(next)
+    if (next) void loadNotes()
+  }
+
+  async function openNote(item: NotificationItem) {
+    setNotes((current) =>
+      current?.map((note) => (note.id === item.id ? { ...note, is_read: true } : note)) ?? current,
+    )
+    setNotesOpen(false)
+    try {
+      if (!item.is_read) await readNotification(item.id)
+      void useSession.getState().refreshCounts()
+    } catch {
+      // Уведомление всё равно открываем: отметка прочтения не должна блокировать переход
+    }
+    if (item.payload?.url) navigate(item.payload.url)
+    else if (item.payload?.ticket_id) navigate(routes.ticket(String(item.payload.ticket_id)))
+  }
+
+  async function markAllRead() {
+    try {
+      await readAllNotifications()
+      setNotes((current) => current?.map((note) => ({ ...note, is_read: true })) ?? current)
+      void useSession.getState().refreshCounts()
+    } catch {
+      setNotesError('Не получилось отметить уведомления прочитанными.')
+    }
+  }
 
   return (
     <header
@@ -78,16 +142,77 @@ export function AppHeader() {
             <img src={ruta} alt="" className="size-7 object-contain" />
             Помощник
           </button>
-          <button
-            type="button"
-            aria-label="Уведомления"
-            className="relative grid size-10 place-items-center rounded-full text-ink hover:bg-canvas"
-          >
-            <Bell className="size-[18px]" strokeWidth={1.75} />
-            {unread > 0 ? (
-              <span className="absolute top-2 right-2 size-2 rounded-full bg-alert" />
+          <div className="relative" ref={notesRef}>
+            <button
+              type="button"
+              aria-label="Уведомления"
+              aria-expanded={notesOpen}
+              aria-haspopup="menu"
+              onClick={toggleNotes}
+              className="relative grid size-10 place-items-center rounded-full text-ink hover:bg-canvas"
+            >
+              <Bell className="size-[18px]" strokeWidth={1.75} />
+              {unread > 0 ? (
+                <span className="absolute top-2 right-2 size-2 rounded-full bg-alert" />
+              ) : null}
+            </button>
+            {notesOpen ? (
+              <div
+                role="menu"
+                className="absolute top-full right-0 z-50 mt-2 w-[360px] overflow-hidden rounded-2xl border border-line bg-white shadow-[0_18px_50px_rgb(15_35_80/18%)]"
+              >
+                <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                  <p className="text-sm font-semibold">Уведомления</p>
+                  {unread > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => void markAllRead()}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-brand"
+                    >
+                      <CheckCheck className="size-3.5" /> Прочитать все
+                    </button>
+                  ) : null}
+                </div>
+                {notesError ? <p className="px-4 py-3 text-sm text-danger">{notesError}</p> : null}
+                {notes === null && !notesError ? (
+                  <p className="px-4 py-4 text-sm text-muted">Загружаем уведомления…</p>
+                ) : null}
+                {notes && notes.length === 0 ? (
+                  <p className="px-4 py-5 text-sm text-muted">Пока нет уведомлений.</p>
+                ) : null}
+                {notes && notes.length > 0 ? (
+                  <ul className="max-h-[420px] overflow-y-auto">
+                    {notes.map((note) => (
+                      <li key={note.id}>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void openNote(note)}
+                          className="flex w-full items-start gap-3 border-b border-line/70 px-4 py-3 text-left last:border-b-0 hover:bg-canvas"
+                        >
+                          <span
+                            className={`mt-1.5 size-2 shrink-0 rounded-full ${note.is_read ? 'bg-line' : 'bg-alert'}`}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-medium">{note.title}</span>
+                            {note.body ? <span className="mt-0.5 block text-xs leading-snug text-muted">{note.body}</span> : null}
+                            <span className="mt-1 block text-[11px] text-muted">
+                              {new Date(note.created_at).toLocaleString('ru-RU', {
+                                day: 'numeric',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
             ) : null}
-          </button>
+          </div>
           <Link
             to={routes.profile}
             className="inline-flex h-10 items-center gap-2 rounded-full pr-1 pl-1 hover:bg-canvas"

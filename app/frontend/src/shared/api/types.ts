@@ -131,7 +131,7 @@ export type Ticket = TicketShort & {
 
 export type Page<T> = { items: T[]; total: number; limit: number; offset: number }
 
-export type NotificationPage = Page<{
+export type NotificationItem = {
   id: number
   type: string
   title: string
@@ -139,7 +139,9 @@ export type NotificationPage = Page<{
   payload: { url?: string; ticket_id?: number }
   is_read: boolean
   created_at: string
-}> & { unread: number }
+}
+
+export type NotificationPage = Page<NotificationItem> & { unread: number }
 
 export type VapidKey = { public_key: string | null; enabled: boolean }
 

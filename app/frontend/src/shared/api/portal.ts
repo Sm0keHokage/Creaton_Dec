@@ -211,6 +211,14 @@ export function notifications(limit = 1) {
   return api<NotificationPage>(`/notifications${query({ limit })}`)
 }
 
+export function readNotification(id: number) {
+  return api<{ ok: boolean }>(`/notifications/${id}/read`, { method: 'POST' })
+}
+
+export function readAllNotifications() {
+  return api<{ ok: boolean }>('/notifications/read-all', { method: 'POST' })
+}
+
 export function vapidKey() {
   return api<VapidKey>('/push/vapid-public-key')
 }
