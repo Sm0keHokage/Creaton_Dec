@@ -373,7 +373,7 @@ function PairView({
       : pair.meeting_at
         ? pair.proposed_by_me
           ? 'Вы предложили это время. Коллега получит уведомление.'
-          : `${givenName(pair.partner.fio)} предложил это время.`
+          : `Новое время от ${givenName(pair.partner.fio)}.`
         : 'Предложите время встречи.'
 
   return (

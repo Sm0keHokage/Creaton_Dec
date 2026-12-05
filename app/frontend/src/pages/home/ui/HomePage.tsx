@@ -911,7 +911,7 @@ function Categories({ categories }: { categories: Category[] }) {
 function Banner({ banner, onAction }: { banner: HomeBanner; onAction: () => void }) {
   const eyebrow = banner.kind === 'waiting' ? 'Заявка' : banner.kind === 'howto' ? 'Новичкам' : 'Подсказка'
   return (
-    <section className="flex items-center gap-4 rounded-panel bg-[#E7F6F1] px-5 py-4">
+    <section className="flex flex-col gap-3 rounded-panel bg-[#E7F6F1] px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
       {banner.kind === 'howto' ? (
         <img src={ruta} alt="" className="size-12 shrink-0 object-contain" />
       ) : (
@@ -928,7 +928,7 @@ function Banner({ banner, onAction }: { banner: HomeBanner; onAction: () => void
         <button
           type="button"
           onClick={onAction}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover"
+          className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover sm:w-auto"
         >
           {banner.action.kind === 'add_favorite' ? <Star className="size-4 fill-white" aria-hidden="true" /> : null}
           {banner.action.label}
