@@ -225,12 +225,29 @@ function Hero({
   onAsk: () => void
   spotlight: boolean
 }) {
+  const [stars, setStars] = useState<Record<number, boolean>>({})
+
+  function starred(service: ServiceCard) {
+    return service.id in stars ? stars[service.id] : service.is_favorite
+  }
+
+  async function toggleStar(service: ServiceCard) {
+    const next = !starred(service)
+    setStars((current) => ({ ...current, [service.id]: next }))
+    try {
+      if (next) await addFavorite(service.id)
+      else await removeFavorite(service.id)
+    } catch {
+      setStars((current) => ({ ...current, [service.id]: !next }))
+    }
+  }
+
   return (
-    <section className={['rounded-hero bg-hero px-6 py-6 text-white xl:px-8 xl:py-7', spotlight ? 'relative z-50' : ''].join(' ')}>
+    <section className={['relative rounded-hero bg-hero px-6 py-6 text-white xl:px-8 xl:py-7', spotlight ? 'z-50' : ''].join(' ')}>
       <h1 className="text-[28px] font-bold tracking-tight xl:text-[34px]">Чем помочь, {name}?</h1>
       <form
         role="search"
-        className="mt-5"
+        className="relative mt-5"
         onSubmit={(event) => {
           event.preventDefault()
           onSubmit()
@@ -243,31 +260,55 @@ function Hero({
             value={query}
             onChange={(event) => onQuery(event.target.value)}
             placeholder={hint}
-            className="h-12 w-full rounded-control bg-white pr-28 pl-11 text-sm text-ink outline-none placeholder:text-muted"
+            className="h-12 w-full rounded-control bg-white pr-36 pl-11 text-sm text-ink outline-none placeholder:text-muted"
           />
+          {query ? (
+            <button type="button" aria-label="Очистить запрос" onClick={() => onQuery('')} className="absolute top-1/2 right-24 grid size-8 -translate-y-1/2 place-items-center text-muted">
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          ) : null}
           <button type="submit" className="absolute top-1/2 right-1.5 h-9 -translate-y-1/2 rounded-[10px] bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover">
             Найти
           </button>
         </label>
+        {suggestions && (suggestions.items.length > 0 || suggestions.ask_assistant) ? (
+          <ul className="absolute top-[calc(100%+0.5rem)] right-0 left-0 z-30 overflow-hidden rounded-panel bg-white text-ink shadow-card">
+            {suggestions.items.map((item) => (
+              <li key={item.service.id} className="flex items-center gap-2 border-b border-line/80 pr-2">
+                <Link to={routes.service(String(item.service.id))} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 hover:bg-canvas">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                    <CategoryGlyph id={item.service.category.code} className="size-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{item.service.name}</span>
+                    <span className="block truncate text-xs text-muted">
+                      {item.service.category.name}
+                      {item.matched_term ? <span className="text-brand"> · найдено по слову «{item.matched_term}»</span> : null}
+                    </span>
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  aria-label={starred(item.service) ? 'Убрать из избранного' : 'В избранное'}
+                  aria-pressed={starred(item.service)}
+                  onClick={() => void toggleStar(item.service)}
+                  className="grid size-9 shrink-0 place-items-center text-star"
+                >
+                  <Star className={starred(item.service) ? 'size-4 fill-star' : 'size-4'} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+            {suggestions.ask_assistant ? (
+              <li>
+                <button type="button" onClick={onAsk} className="flex w-full items-center gap-3 bg-[#F4F7FF] px-4 py-3 text-left text-sm text-assistant">
+                  <img src={ruta} alt="" className="size-6 object-contain" />
+                  Спросить помощника: «{suggestions.query}»
+                </button>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
       </form>
-      {suggestions && (suggestions.items.length > 0 || suggestions.ask_assistant) ? (
-        <ul className="mt-2 overflow-hidden rounded-control bg-white text-ink shadow-card">
-          {suggestions.items.map((item) => (
-            <li key={item.service.id}>
-              <Link to={routes.service(String(item.service.id))} className="block px-4 py-2.5 text-sm hover:bg-canvas">
-                {item.service.name}
-              </Link>
-            </li>
-          ))}
-          {suggestions.ask_assistant ? (
-            <li>
-              <button type="button" onClick={onAsk} className="block w-full px-4 py-2.5 text-left text-sm text-assistant hover:bg-[#F4F7FF]">
-                Спросить помощника
-              </button>
-            </li>
-          ) : null}
-        </ul>
-      ) : null}
     </section>
   )
 }
