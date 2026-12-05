@@ -3,6 +3,7 @@
   upsert-prompt   залить prompts/portal_assistant.j2 в шлюз (создаст или обновит)
   ask "текст"     отправить запрос так же, как его шлёт rag-service
   health          статус провайдеров, в первую очередь local_rag
+  embed "текст" "текст 2"   векторы через /api/embeddings: модель, размер, близость к первому тексту
 
 Адрес и ключ шлюза: AI_GATEWAY_URL / AI_GATEWAY_API_KEY или --base-url / --api-key.
 """
@@ -192,10 +193,32 @@ def cmd_health(args) -> int:
     for name, info in providers.items():
         mark = "OK  " if info["available"] else "FAIL"
         print(f"{mark} {name:18} {info['model']:36} {info.get('error') or ''}")
+        if info.get("embed_model"):
+            print(f"     {'':18} эмбеддинги: {info['embed_model']}")
     if "local_rag" not in providers:
         print("local_rag не настроен: задайте LOCAL_RAG_BASE_URL в .env шлюза")
         return 1
     return 0 if providers["local_rag"]["available"] else 1
+
+
+def cmd_embed(args) -> int:
+    body = {"input": args.texts, "input_type": args.input_type, "provider": "local_rag", "source": "portal-check"}
+    started = time.monotonic()
+    with _client(args) as client:
+        response = client.post("/api/embeddings", json=body)
+    elapsed = time.monotonic() - started
+    if response.status_code >= 400:
+        print(f"Ошибка {response.status_code}: {response.text[:500]}")
+        return 1
+    data = response.json()
+    print(f"model={data['model']} dimensions={data['dimensions']} "
+          f"latency={data['latency_ms']} мс (с сетью {elapsed:.2f} с)")
+    vectors = data["embeddings"]
+    for text, vector in zip(args.texts[1:], vectors[1:]):
+        # векторы нормированы: косинусная близость - скалярное произведение
+        cosine = sum(a * b for a, b in zip(vectors[0], vector))
+        print(f"близость «{args.texts[0]}» и «{text}»: {cosine:.3f}")
+    return 0
 
 
 def main() -> int:
@@ -215,6 +238,11 @@ def main() -> int:
     ask.set_defaults(func=cmd_ask)
 
     sub.add_parser("health", help="статус провайдеров").set_defaults(func=cmd_health)
+
+    embed = sub.add_parser("embed", help="векторы текстов через /api/embeddings")
+    embed.add_argument("texts", nargs="+")
+    embed.add_argument("--input-type", default="query", choices=["query", "document"])
+    embed.set_defaults(func=cmd_embed)
 
     args = parser.parse_args()
     try:

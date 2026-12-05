@@ -6,7 +6,16 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request 
 from sse_starlette.sse import EventSourceResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.schema import LLMRequest, LLMResponse, HealthResponse, ProviderHealth, Message, MessageRole
+from app.schema import (
+    EmbeddingRequest,
+    EmbeddingResponse,
+    HealthResponse,
+    LLMRequest,
+    LLMResponse,
+    Message,
+    MessageRole,
+    ProviderHealth,
+)
 from app.router import LLMRouter
 from app.dependencies import get_llm_router, verify_api_key
 from app.db.database import get_db_write
@@ -163,6 +172,26 @@ async def stream_complete(
     return EventSourceResponse(event_generator())
 
 
+@router.post("/embeddings", response_model=EmbeddingResponse)
+async def embeddings(
+    request: EmbeddingRequest,
+    http_request: HTTPRequest,
+    llm_router: LLMRouter = Depends(get_llm_router),
+    api_key: str = Depends(verify_api_key),
+):
+    """Векторы текстов для поиска портала (ИИ-2, ИИ-15). Журнал запросов не пишется: подсказки
+    поиска зовут эндпоинт на каждый ввод, число и время запросов видно в метриках /metrics."""
+    request.request_id = request.request_id or getattr(http_request.state, "request_id", None)
+    try:
+        return await llm_router.embed(request)
+    except ProviderNotConfiguredError as e:
+        raise HTTPException(400, str(e))
+    except GatewayError as e:
+        raise HTTPException(502, str(e))
+    except AllGatewaysFailedError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
 @router.get("/health", response_model=HealthResponse)
 async def health_check(
     llm_router: LLMRouter = Depends(get_llm_router),
@@ -184,6 +213,7 @@ async def health_check(
             base_url=getattr(gateway, "base_url", None),
             error=error,
             circuit_state=circuit_breaker.state_for(provider).value,
+            embed_model=gateway.embed_model,
         )
 
     all_ok = all(p.available for p in providers.values())

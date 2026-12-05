@@ -75,7 +75,8 @@ def get_llm_router() -> LLMRouter:
             f"[INIT] Local RAG gateway at {rag.BASE_URL} "
             f"(model={rag.DEFAULT_MODEL}, thinking={rag.THINKING_CONTROL}, "
             f"connect_timeout={rag.CONNECT_TIMEOUT_SECONDS}s, "
-            f"attempts={rag.MAX_ATTEMPTS}, in_auto={rag.IN_AUTO}, no proxy)"
+            f"attempts={rag.MAX_ATTEMPTS}, in_auto={rag.IN_AUTO}, "
+            f"embeddings={rag.EMBED_MODEL or 'off'}, no proxy)"
         )
         gateways[LLMProvider.LOCAL_RAG] = LocalLLMGateway(
             api_key=rag.API_KEY.get_secret_value() if rag.API_KEY else "",
@@ -88,6 +89,11 @@ def get_llm_router() -> LLMRouter:
             provider=LLMProvider.LOCAL_RAG,
             thinking_control=rag.THINKING_CONTROL,
             max_attempts=rag.MAX_ATTEMPTS,
+            embed_model=rag.EMBED_MODEL,
+            embed_base_url=rag.EMBED_BASE_URL,
+            embed_timeout=rag.EMBED_TIMEOUT_SECONDS,
+            embed_query_prefix=rag.EMBED_QUERY_PREFIX,
+            embed_document_prefix=rag.EMBED_DOCUMENT_PREFIX,
         )
         if rag.IN_AUTO:
             auto_preferred.append(LLMProvider.LOCAL_RAG)

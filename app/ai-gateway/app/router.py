@@ -3,11 +3,15 @@ import logging
 from typing import Any, AsyncGenerator, Dict, List, Sequence
 from app.gateways.base import BaseLLMGateway
 from app.schema import (
+    EmbeddingRequest, EmbeddingResponse,
     LLMProvider, LLMRequest, LLMResponse,
     StreamChunk, Priority
 )
 from app.exceptions import (
     AllGatewaysFailedError,
+    GatewayError,
+    GatewayTimeoutError,
+    GatewayUnavailableError,
     ProviderNotConfiguredError,
 )
 from app.observability.metrics import metrics_registry
@@ -122,6 +126,48 @@ class LLMRouter:
                 metrics_registry.record_failover(provider.value)
 
         raise AllGatewaysFailedError(errors)
+
+    async def embed(self, request: EmbeddingRequest) -> EmbeddingResponse:
+        """Векторы только у явно указанного провайдера, без failover: векторы одного индекса
+        должны быть из одной модели, а тексты сотрудников не должны уйти во внешний API (ИИ-10)."""
+        provider = request.provider
+        gateway = self._gateways.get(provider)
+        if gateway is None:
+            raise ProviderNotConfiguredError(f"Provider {provider} is not configured")
+        if not circuit_breaker.allow_request(provider):
+            raise AllGatewaysFailedError([(provider, "Circuit breaker is open")])
+        start = time.monotonic()
+        try:
+            vectors, usage, model_used = await gateway.embed(
+                request.input, model=request.model, input_type=request.input_type.value
+            )
+        except (GatewayUnavailableError, GatewayTimeoutError) as e:
+            # машина с моделью выключена или не отвечает - так же, как для генерации текста
+            logger.warning(f"[LLM ROUTER] {provider} embeddings failed: {type(e).__name__}: {e}")
+            metrics_registry.record_provider_attempt(provider.value, "failure")
+            circuit_breaker.record_failure(provider)
+            raise
+        except GatewayError as e:
+            # ответ с ошибкой (модель не скачана и т. п.) - не повод выключать провайдер для чата
+            logger.warning(f"[LLM ROUTER] {provider} embeddings error: {e}")
+            metrics_registry.record_provider_attempt(provider.value, "failure")
+            raise
+        latency = int((time.monotonic() - start) * 1000)
+        metrics_registry.record_provider_attempt(provider.value, "success")
+        circuit_breaker.record_success(provider)
+        logger.info(
+            f"[LLM ROUTER] Embeddings {provider} | source={request.source} | "
+            f"texts={len(vectors)} | dim={len(vectors[0])} | latency={latency}ms"
+        )
+        return EmbeddingResponse(
+            embeddings=vectors,
+            provider=provider,
+            model=model_used,
+            dimensions=len(vectors[0]),
+            usage=usage,
+            latency_ms=latency,
+            request_id=request.request_id,
+        )
 
     async def stream_route(
             self, request: LLMRequest

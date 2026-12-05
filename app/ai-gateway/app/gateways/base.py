@@ -4,6 +4,7 @@ import asyncio
 import logging
 import aiohttp
 from typing import AsyncGenerator, Dict, List, Optional, Tuple
+from app.exceptions import ProviderNotConfiguredError
 from app.schema import LLMProvider, Message, UsageInfo
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,8 @@ def _build_connector(use_proxy: bool, proxy_url: str) -> aiohttp.BaseConnector:
 class BaseLLMGateway(ABC):
     provider: LLMProvider
     default_model: str
+    # модель эмбеддингов; у внешних провайдеров её нет - векторы считаются только локально (ИИ-10)
+    embed_model: Optional[str] = None
     MAX_TEMPERATURE: float = 2.0
 
     def __init__(
@@ -156,3 +159,11 @@ class BaseLLMGateway(ABC):
     @abstractmethod
     async def health_check(self) -> Tuple[bool, Optional[str]]:
         ...
+
+    async def embed(
+            self,
+            texts: List[str],
+            model: Optional[str] = None,
+            input_type: str = "document",
+    ) -> Tuple[List[List[float]], UsageInfo, str]:
+        raise ProviderNotConfiguredError(f"Provider {self.provider} does not compute embeddings")
