@@ -53,8 +53,9 @@ def catalog():
 
 
 class FakeGateway:
-    def __init__(self, answer_for):
+    def __init__(self, answer_for, classifier_for=None):
         self.answer_for = answer_for
+        self.classifier_for = classifier_for
         self.requests: list[dict] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -65,7 +66,11 @@ class FakeGateway:
             )
         body = json.loads(request.content)
         self.requests.append(body)
-        answer = self.answer_for(body)
+        if "prompt_id" not in body:
+            # Классификатор: отдельный запрос без промпта, отвечает списком service_id
+            answer = {"service_ids": self.classifier_for(body) if self.classifier_for else []}
+        else:
+            answer = self.answer_for(body)
         return httpx.Response(
             200,
             json={
@@ -77,9 +82,9 @@ class FakeGateway:
         )
 
 
-def client_for(answer_for, order=None):
+def client_for(answer_for, order=None, classifier_for=None):
     ids, index, candidates, kb = catalog()
-    fake = FakeGateway(answer_for)
+    fake = FakeGateway(answer_for, classifier_for)
     gateway = GatewayClient("http://gw", "key", 5, transport=httpx.MockTransport(fake))
     return ids, GatewayRagClient(index, candidates, kb, 0.5, gateway, "local_rag", order), fake
 
@@ -196,6 +201,23 @@ async def test_link_card_gives_service_without_fields():
     card = next(c for c in fake.requests[0]["prompt_variables"]["cards"] if c["id"] == str(ids["access_idm"]))
     assert card["link"] is True and card["fields"] == []
     assert result.kind == "service" and result.service_id == ids["access_idm"] and not result.fields
+
+
+async def test_llm_classifier_when_lexical_search_is_empty():
+    """ИИ-2/ИИ-3: длинное письмо не даёт лексических хитов - модель выбирает услугу из каталога."""
+    long_text = "Прошу срочно анулировать моё подписание в ДО перемещение 13690"
+    ids, client, fake = client_for(
+        lambda body: answer(service_id=str(ids["fin_doc_correction"])),
+        classifier_for=lambda body: [str(ids["fin_doc_correction"])],
+    )
+    result = await client.assist(AssistRequest(long_text, [], PROFILE))
+    assert result.kind in ("service", "clarify") and result.service_id == ids["fin_doc_correction"]
+    assert result.meta["classifier"] == "llm"
+    classifier_request, assistant_request = fake.requests
+    assert "prompt_id" not in classifier_request
+    assert classifier_request["response_format"]["json_schema"]["name"] == "portal_service_classification"
+    cards = assistant_request["prompt_variables"]["cards"]
+    assert [c["id"] for c in cards] == [str(ids["fin_doc_correction"])]
 
 
 async def test_order_hook_applied_before_model():

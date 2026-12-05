@@ -58,6 +58,7 @@ class TicketOut(TicketShort):
     source: str
     history: list[StatusHistoryItem] = []
     attachments: list[AttachmentOut] = []
+    rating: int | None = Field(None, description="Оценка сотрудника 1–5 после выполнения")
     can_thank_executor: bool = Field(
         False, description="Кнопка «Поблагодарить исполнителя» в выполненной заявке"
     )
@@ -100,3 +101,7 @@ class RepeatPrefill(ApiModel):
 class TicketReply(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
     attachment_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+
+
+class TicketRatingIn(BaseModel):
+    rating: int = Field(..., ge=1, le=5, description="Оценка от 1 до 5")

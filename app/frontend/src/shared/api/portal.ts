@@ -9,8 +9,13 @@ import type {
   CoffeeMessage,
   CoffeePair,
   CoffeeProfile,
+  EmployeeShort,
+  HrThanks,
   HomeResponse,
   Me,
+  MerchOrder,
+  MerchPage,
+  Nomination,
   NotificationPage,
   Page,
   RepeatPrefill,
@@ -18,6 +23,10 @@ import type {
   ServiceCard,
   ServiceDetail,
   SuggestResponse,
+  TeamDashboard,
+  Thanks,
+  ThanksCheck,
+  ThanksReasons,
   Ticket,
   TicketCreated,
   TicketDraft,
@@ -106,8 +115,11 @@ export function categories() {
   return api<Category[]>('/categories')
 }
 
-export function categoryServices(categoryId: number) {
-  return api<CategoryServices>(`/categories/${categoryId}/services`)
+export function categoryServices(
+  categoryId: number,
+  filters: { type?: string; sla?: string; my_bu?: boolean } = {},
+) {
+  return api<CategoryServices>(`/categories/${categoryId}/services${query(filters)}`)
 }
 
 export function service(serviceId: number) {
@@ -184,6 +196,13 @@ export function replyTicket(ticketId: number, text: string) {
   })
 }
 
+export function rateTicket(ticketId: number, rating: number) {
+  return api<Ticket>(`/tickets/${ticketId}/rating`, {
+    method: 'POST',
+    body: JSON.stringify({ rating }),
+  })
+}
+
 export function notifications(limit = 1) {
   return api<NotificationPage>(`/notifications${query({ limit })}`)
 }
@@ -240,6 +259,91 @@ export function botOperator(history: HistoryItem[], text: string | null) {
     method: 'POST',
     body: JSON.stringify({ history, text }),
   })
+}
+
+export function feed(limit = 20) {
+  return api<Page<Thanks>>(`/feed${query({ limit })}`)
+}
+
+export function thanksReasons() {
+  return api<ThanksReasons>('/thanks/reasons')
+}
+
+export function checkThanks(body: {
+  recipient_id?: number | null
+  reason?: string | null
+  text: string
+  ticket_id?: number | null
+  coffee_pair_id?: number | null
+}) {
+  return api<ThanksCheck>('/thanks/check', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function createThanks(body: {
+  recipient_id?: number | null
+  reason: string
+  text: string
+  ticket_id?: number | null
+  coffee_pair_id?: number | null
+}) {
+  return api<Thanks>('/thanks', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function myThanks(direction: 'sent' | 'received' = 'sent') {
+  return api<Page<Thanks>>(`/thanks/mine${query({ direction })}`)
+}
+
+export function searchEmployees(q: string) {
+  return api<EmployeeShort[]>(`/employees${query({ q })}`)
+}
+
+export function hrThanks(status = 'pending', flaggedOnly = false) {
+  return api<Page<HrThanks>>(`/hr/thanks${query({ status, flagged_only: flaggedOnly })}`)
+}
+
+export function decideThanks(
+  thanksId: number,
+  action: 'approve' | 'return' | 'reject',
+  body: { comment?: string | null; contribution_missing?: boolean } = {},
+) {
+  return api<HrThanks>(`/hr/thanks/${thanksId}/${action}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function merch() {
+  return api<MerchPage>('/merch')
+}
+
+export function myMerchOrders() {
+  return api<MerchOrder[]>('/merch/orders')
+}
+
+export function orderMerch(body: { item_id: number; size?: string | null; site: string }) {
+  return api<{ order: MerchOrder; balance: number; message: string }>('/merch/orders', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function teamDashboard(quarter?: string) {
+  return api<TeamDashboard>(`/team/dashboard${query({ quarter })}`)
+}
+
+export function nominateLeaders(body: {
+  quarter?: string | null
+  nominations: { employee_id: number; justification: string }[]
+}) {
+  return api<Nomination[]>('/team/leaders', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function clarifyThanks(thanksId: number) {
+  return api<{ ok: boolean }>(`/team/thanks/${thanksId}/request-clarification`, { method: 'POST' })
+}
+
+export function excludeThanks(thanksId: number, excluded = true) {
+  return api<{ ok: boolean }>(`/team/thanks/${thanksId}/exclude${query({ excluded })}`, { method: 'POST' })
 }
 
 export type { TicketDraft }

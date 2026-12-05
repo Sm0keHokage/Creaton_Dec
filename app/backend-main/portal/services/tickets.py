@@ -142,6 +142,7 @@ async def to_out(session: AsyncSession, user: CurrentUser, ticket: Ticket) -> Ti
             for h in history
         ],
         attachments=[AttachmentOut.model_validate(a) for a in attachments],
+        rating=ticket.rating,
         can_thank_executor=await _can_thank_executor(session, user, ticket),
     )
 
@@ -531,6 +532,25 @@ async def reply(
     ticket.updated_at = utcnow()
     await session.commit()
     ticket = await session.get(Ticket, ticket.id, populate_existing=True)
+    return ticket
+
+
+async def rate_ticket(session: AsyncSession, user: CurrentUser, ticket: Ticket, rating: int) -> Ticket:
+    """Оценка выполненной заявки. Менять можно, пока заявка не аннулирована."""
+    if ticket.status not in ("done", "closed"):
+        raise TicketError(409, "Оценить можно только выполненную заявку")
+    ticket.rating = rating
+    ticket.updated_at = utcnow()
+    session.add(
+        TicketStatusHistory(
+            ticket_id=ticket.id,
+            status=ticket.status,
+            comment=f"Оценка {rating} из 5",
+            author=user.employee.fio,
+        )
+    )
+    await session.commit()
+    await session.refresh(ticket)
     return ticket
 
 

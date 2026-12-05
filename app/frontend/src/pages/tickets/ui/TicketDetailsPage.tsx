@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { Star } from 'lucide-react'
 import { errorText } from '@/shared/api/client.ts'
-import { replyTicket, ticket } from '@/shared/api/portal.ts'
+import { rateTicket, replyTicket, ticket } from '@/shared/api/portal.ts'
 import type { Ticket } from '@/shared/api/types.ts'
 import { routes } from '@/shared/config/routes.ts'
 import { useSession } from '@/features/session/model.ts'
@@ -13,6 +14,7 @@ export function TicketDetailsPage() {
   const [error, setError] = useState<string | null>(null)
   const [reply, setReply] = useState('')
   const [pending, setPending] = useState(false)
+  const [ratingPending, setRatingPending] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -42,6 +44,19 @@ export function TicketDetailsPage() {
       setError(errorText(reason))
     } finally {
       setPending(false)
+    }
+  }
+
+  async function rate(value: number) {
+    if (!item) return
+    setRatingPending(true)
+    setError(null)
+    try {
+      setItem(await rateTicket(item.id, value))
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
+      setRatingPending(false)
     }
   }
 
@@ -77,6 +92,36 @@ export function TicketDetailsPage() {
             {pending ? 'Отправляем…' : 'Ответить'}
           </button>
         </form>
+      ) : null}
+      {item.status === 'done' || item.status === 'closed' ? (
+        <section className="rounded-panel bg-white p-4 shadow-card">
+          <h2 className="text-sm font-semibold">Оцените заявку</h2>
+          <p className="mt-1 text-xs text-muted">Оценка помогает улучшать работу сервиса.</p>
+          <div className="mt-3 flex items-center gap-1">
+            {[1, 2, 3, 4, 5].map((value) => {
+              const active = (item.rating ?? 0) >= value
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={ratingPending}
+                  onClick={() => void rate(value)}
+                  className="rounded p-1 text-star transition hover:scale-110 disabled:opacity-60"
+                  aria-label={`Оценка ${value} из 5`}
+                >
+                  <Star className={active ? 'size-7 fill-star text-star' : 'size-7 text-line'} />
+                </button>
+              )
+            })}
+          </div>
+          {item.rating ? <p className="mt-2 text-xs text-muted">Ваша оценка: {item.rating} из 5</p> : null}
+          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+        </section>
+      ) : null}
+      {item.can_thank_executor ? (
+        <Link to={`${routes.thanksNew}?ticket_id=${item.id}`} className="text-sm font-medium text-brand">
+          Поблагодарить исполнителя
+        </Link>
       ) : null}
       {item.can_repeat && item.service_id ? (
         <Link to={`${routes.newTicket(String(item.service_id))}?repeat=${item.id}`} className="text-sm font-medium text-brand">

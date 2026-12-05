@@ -9,6 +9,7 @@ import json
 import logging
 from typing import Any
 
+from portal.config import get_settings
 from portal.domain.rag import AssistCandidate, AssistRequest, AssistResult, HitOrder, KbArticle
 from portal.domain.search import Hit
 from portal.exceptions import GatewayAnswerError
@@ -29,6 +30,15 @@ from portal.integrations.rag.stub_client import StubRagClient
 from portal.search.index import SearchIndex
 
 log = logging.getLogger(__name__)
+
+CLASSIFY_SYSTEM = """Ты — классификатор обращений сотрудников в сервисный портал.
+По тексту выбери до 3 услуг из списка, наиболее подходящих по смыслу, в порядке убывания уверенности.
+Верни только service_id из списка. Если ни одна услуга не подходит, верни пустой массив.
+Не придумывай услуги и не объясняй ответ.
+
+Услуги (service_id: название; категория; синонимы; примеры):
+{catalog}
+"""
 
 
 class GatewayRagClient(StubRagClient):
@@ -73,6 +83,79 @@ class GatewayRagClient(StubRagClient):
             raise GatewayAnswerError(problems)
         return answer
 
+    def _should_classify(self, hits: list[Hit], words: list[str]) -> bool:
+        """Лексический поиск не нашёл достаточно близкую услугу: спрашиваем модель.
+        На коротких запросах без слов (привет) и при выключенном флаге не тратим модель."""
+        settings = get_settings()
+        if not settings.ai_gateway_classify or len(words) < 2:
+            return False
+        best = max((h.relevance for h in hits), default=0.0)
+        return best < settings.search_min_relevance
+
+    async def _classify(self, text: str) -> list[Hit]:
+        """ИИ-2/ИИ-3: модель выбирает услуги из каталога, когда лексический индекс пуст.
+        Список ограничен услугами, доступными сотруднику (candidates уже отфильтрован по БЕ)."""
+        settings = get_settings()
+        service_ids = [str(c.service_id) for c in self.candidates.values()]
+        catalog = "\n".join(
+            f"{c.service_id}: {c.name}; категория: {c.category}; "
+            f"синонимы: {', '.join(c.synonyms[:4])}; примеры: {' | '.join(c.examples[:2])}"
+            for c in self.candidates.values()
+        )
+        body = {
+            "messages": [
+                {"role": "system", "content": CLASSIFY_SYSTEM.format(catalog=catalog)},
+                {"role": "user", "content": text[:4000]},
+            ],
+            "provider": self.provider,
+            "temperature": 0.0,
+            "max_tokens": 120,
+            "disable_thinking": True,
+            "source": "portal-backend",
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "portal_service_classification",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "service_ids": {
+                                "type": "array",
+                                "items": {"type": "string", "enum": service_ids},
+                                "maxItems": settings.ai_gateway_classify_limit,
+                            }
+                        },
+                        "required": ["service_ids"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+        }
+        try:
+            data = await self.gateway.complete(body)
+            payload = json.loads(data.get("content") or "{}")
+        except Exception as exc:  # noqa: BLE001 - классификатор не должен ломать Помощника
+            log.warning("LLM classifier failed: %r", exc)
+            return []
+        result: list[Hit] = []
+        for index, raw in enumerate(payload.get("service_ids") or []):
+            try:
+                service_id = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if service_id not in self.candidates or any(h.service_id == service_id for h in result):
+                continue
+            result.append(
+                Hit(
+                    service_id=service_id,
+                    relevance=max(0.95 - index * 0.1, 0.7),
+                    exact=index == 0,
+                    matched_term="llm",
+                )
+            )
+        return result[: settings.ai_gateway_classify_limit]
+
     async def assist(self, request: AssistRequest) -> AssistResult:
         draft = request.draft or {}
         if draft.get("service_id") and draft.get("awaiting_field"):
@@ -80,8 +163,17 @@ class GatewayRagClient(StubRagClient):
             return await super().assist(request)
 
         text = request.message.strip()
+        words = self.index.prepare(text)
         hits = self._nearest(self.index.search(text, limit=MAX_CARDS * 4, min_relevance=0.2), MAX_CARDS)
         articles = self._articles(text)
+        meta: dict[str, Any] = {"mode": "gateway", "provider": self.provider}
+        if self._should_classify(hits, words):
+            classified = await self._classify(text)
+            if classified:
+                known = {h.service_id for h in classified}
+                hits = (classified + [h for h in hits if h.service_id not in known])[:MAX_CARDS]
+                meta["classifier"] = "llm"
+                meta["classified"] = [h.service_id for h in classified]
         if not hits and not articles:
             return await super().assist(request)
 
@@ -89,7 +181,6 @@ class GatewayRagClient(StubRagClient):
         cards = [build_card(c) for c in candidates]
         kb = [{"id": str(a.id), "title": a.title, "text": a.text} for a in articles]
         prompt_id = await self.gateway.prompt_id()
-        meta: dict[str, Any] = {"mode": "gateway", "provider": self.provider}
         problems: list[str] = []
         for attempt in range(1, self.ANSWER_ATTEMPTS + 1):
             body = build_complete_request(

@@ -61,6 +61,8 @@ export type ServiceCard = {
   is_favorite: boolean
   popularity: number
   is_top: boolean
+  business_units: string[] | null
+  available: boolean
 }
 
 export type FormField = {
@@ -124,6 +126,7 @@ export type Ticket = TicketShort & {
   source: string
   history: { status: string; status_label: string; comment: string | null; author: string | null; created_at: string }[]
   attachments: { id: string; filename: string; content_type: string; size: number }[]
+  rating: number | null
   can_thank_executor?: boolean
 }
 
@@ -138,6 +141,127 @@ export type NotificationPage = Page<{
   is_read: boolean
   created_at: string
 }> & { unread: number }
+
+export type EmployeeShort = {
+  id: number
+  fio: string
+  position: string | null
+  department: string | null
+  site: string | null
+  business_unit: string
+}
+
+export type Thanks = {
+  id: number
+  sender: EmployeeShort
+  recipient: EmployeeShort
+  reason: string
+  reason_label: string
+  text: string
+  source: string
+  ticket_id: number | null
+  coffee_pair_id: number | null
+  quarter: string
+  status: string
+  status_label: string
+  hr_comment: string | null
+  contribution_missing: boolean
+  clarification_requested: boolean
+  can_edit: boolean
+  created_at: string
+  released_at: string | null
+}
+
+export type ThanksReasons = {
+  reasons: { code: string; label: string }[]
+  manager_reason: { code: string; label: string }
+  min_chars: number
+}
+
+export type ThanksCheck = {
+  ok: boolean
+  recipient: EmployeeShort | null
+  allowed_reasons: { code: string; label: string }[]
+  blocked_message: string | null
+  errors: Record<string, string>
+  min_chars: number
+  remaining_chars: number
+  hint: string
+}
+
+export type ThanksFlag = { code: string; label: string }
+
+export type HrThanks = Thanks & {
+  flags: ThanksFlag[]
+  same_department: boolean
+  sender_is_manager: boolean
+}
+
+export type MerchItem = {
+  id: number
+  code: string
+  name: string
+  description: string | null
+  price: number
+  sizes: string[]
+  stock: number
+  in_stock: boolean
+  image_url: string | null
+  affordable: boolean
+}
+
+export type MerchPage = Page<MerchItem> & { balance: number; sites: string[] }
+
+export type MerchOrder = {
+  id: number
+  number: string
+  item: MerchItem | null
+  item_name: string
+  size: string | null
+  site: string
+  price: number
+  status: string
+  status_label: string
+  employee: EmployeeShort | null
+  created_at: string
+  updated_at: string
+}
+
+export type LeaderStatus = { kind: string; period: string; label: string }
+
+export type TeamMember = {
+  employee: EmployeeShort
+  thanks: number
+  counted: number
+  leader: LeaderStatus[]
+}
+
+export type TeamThanks = Thanks & { excluded_from_leaders: boolean }
+
+export type Nomination = {
+  id: number
+  quarter: string
+  manager: EmployeeShort
+  employee: EmployeeShort
+  justification: string
+  status: string
+  approver: EmployeeShort
+  comment: string | null
+  created_at: string
+  decided_at: string | null
+}
+
+export type TeamDashboard = {
+  quarter: string
+  department: string | null
+  total: number
+  members: TeamMember[]
+  by_reason: Record<string, number>
+  by_department: Record<string, number>
+  items: TeamThanks[]
+  nominations: Nomination[]
+  leaders_limit: number
+}
 
 export type BannerAction = {
   label: string

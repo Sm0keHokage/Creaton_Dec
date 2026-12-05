@@ -29,6 +29,7 @@ from portal.schemas.tickets import (
     TicketCreate,
     TicketCreated,
     TicketOut,
+    TicketRatingIn,
     TicketReply,
     TicketShort,
 )
@@ -192,6 +193,25 @@ async def reply(
     try:
         ticket = await ticket_service.get_own_ticket(session, user, ticket_id)
         ticket = await ticket_service.reply(session, user, ticket, body.text, body.attachment_ids)
+    except TicketError as exc:
+        raise _error(exc) from exc
+    return await ticket_service.to_out(session, user, ticket)
+
+
+@router.post(
+    "/tickets/{ticket_id}/rating",
+    response_model=TicketOut,
+    summary="Оценить выполненную заявку от 1 до 5",
+)
+async def rate(
+    ticket_id: int,
+    body: TicketRatingIn,
+    user: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        ticket = await ticket_service.get_own_ticket(session, user, ticket_id)
+        ticket = await ticket_service.rate_ticket(session, user, ticket, body.rating)
     except TicketError as exc:
         raise _error(exc) from exc
     return await ticket_service.to_out(session, user, ticket)

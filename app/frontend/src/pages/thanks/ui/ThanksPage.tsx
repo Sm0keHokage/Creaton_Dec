@@ -1,12 +1,630 @@
-import { grainsAccount } from '@/shared/mocks/index.ts'
-import { PageStub } from '@/shared/ui/page-stub/PageStub.tsx'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { Award, ChevronRight, Coffee, Gift, Heart, Search, Sprout } from 'lucide-react'
+import { errorText } from '@/shared/api/client.ts'
+import {
+  checkThanks,
+  createThanks,
+  decideThanks,
+  feed,
+  hrThanks,
+  merch,
+  myMerchOrders,
+  myThanks,
+  orderMerch,
+  searchEmployees,
+  thanksReasons,
+} from '@/shared/api/portal.ts'
+import type {
+  EmployeeShort,
+  HrThanks,
+  MerchItem,
+  MerchOrder,
+  MerchPage,
+  Thanks,
+  ThanksCheck,
+  ThanksReasons,
+} from '@/shared/api/types.ts'
+import { routes } from '@/shared/config/routes.ts'
+import { useSession } from '@/features/session/model.ts'
+
+type Tab = 'feed' | 'new' | 'mine' | 'hr' | 'merch'
+
+const statusTone: Record<string, string> = {
+  pending: 'bg-[#FFF4E5] text-[#B45309]',
+  approved: 'bg-brand-soft text-brand',
+  released: 'bg-brand-soft text-brand',
+  returned: 'bg-[#FEF2F2] text-[#B91C1C]',
+  rejected: 'bg-[#FEF2F2] text-[#B91C1C]',
+}
+
+function Avatar({ name }: { name: string }) {
+  const initials = name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+  return (
+    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+      {initials}
+    </span>
+  )
+}
+
+function ThanksCard({ item }: { item: Thanks }) {
+  return (
+    <article className="rounded-panel bg-white p-4 shadow-card">
+      <div className="flex items-start gap-3">
+        <Avatar name={item.sender.fio} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm">
+            <span className="font-semibold">{item.sender.fio}</span>
+            <span className="text-muted"> → </span>
+            <span className="font-semibold">{item.recipient.fio}</span>
+          </p>
+          <p className="mt-0.5 text-xs text-muted">
+            {item.sender.department ?? item.sender.business_unit} · {item.reason_label} · {item.quarter}
+          </p>
+          <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{item.text}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusTone[item.status] ?? 'bg-canvas text-muted'}`}>
+              {item.status_label}
+            </span>
+            {item.contribution_missing ? (
+              <span className="rounded-full bg-[#FFF4E5] px-2 py-0.5 text-[11px] font-medium text-[#B45309]">Вклад не описан</span>
+            ) : null}
+            {item.coffee_pair_id ? (
+              <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                <Coffee className="size-3" /> после кофе
+              </span>
+            ) : null}
+            {item.ticket_id ? <span className="text-[11px] text-muted">заявка № {item.ticket_id}</span> : null}
+          </div>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function NewThanks({
+  reasons,
+  ticketId,
+  coffeePairId,
+  onCreated,
+}: {
+  reasons: ThanksReasons | null
+  ticketId: number | null
+  coffeePairId: number | null
+  onCreated: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [people, setPeople] = useState<EmployeeShort[]>([])
+  const [recipient, setRecipient] = useState<EmployeeShort | null>(null)
+  const [reason, setReason] = useState('')
+  const [text, setText] = useState('')
+  const [check, setCheck] = useState<ThanksCheck | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+
+  const currentReason = reason || reasons?.reasons[0]?.code || reasons?.manager_reason.code || ''
+  const visiblePeople = query.trim().length >= 2 ? people : []
+
+  useEffect(() => {
+    const value = query.trim()
+    if (value.length < 2) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      searchEmployees(value)
+        .then((rows) => {
+          if (!cancelled) setPeople(rows)
+        })
+        .catch(() => {
+          if (!cancelled) setPeople([])
+        })
+    }, 220)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [query])
+
+  const minChars = check?.min_chars ?? reasons?.min_chars ?? 100
+  const remaining = Math.max(minChars - text.trim().length, 0)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setPending(true)
+    setError(null)
+    setMessage(null)
+    const body = {
+      recipient_id: recipient?.id ?? null,
+      reason: currentReason,
+      text,
+      ticket_id: ticketId,
+      coffee_pair_id: coffeePairId,
+    }
+    try {
+      const result = await checkThanks(body)
+      setCheck(result)
+      if (!result.ok || result.blocked_message) {
+        setError(result.blocked_message ?? Object.values(result.errors)[0] ?? 'Проверьте основание и описание вклада.')
+        return
+      }
+      const created = await createThanks(body)
+      setMessage(`Благодарность отправлена: ${created.recipient.fio}. Статус — ${created.status_label}.`)
+      setText('')
+      setRecipient(null)
+      setQuery('')
+      setCheck(null)
+      onCreated()
+    } catch (reasonValue) {
+      setError(errorText(reasonValue))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 rounded-panel bg-white p-5 shadow-card">
+      {ticketId ? (
+        <p className="rounded-control bg-brand-soft px-3 py-2 text-sm text-brand">
+          Благодарность из закрытой заявки № {ticketId}: получатель подставится автоматически.
+        </p>
+      ) : null}
+      {coffeePairId ? (
+        <p className="rounded-control bg-[#FFF4E5] px-3 py-2 text-sm text-[#B45309]">
+          Благодарность после кофе-встречи: получатель — ваш партнёр по паре.
+        </p>
+      ) : null}
+
+      {!ticketId && !coffeePairId ? (
+        <div>
+          <label className="text-sm font-medium" htmlFor="recipient">
+            Кого благодарим
+          </label>
+          {recipient ? (
+            <div className="mt-2 flex items-center justify-between rounded-control border border-brand bg-brand-soft px-3 py-2">
+              <span className="flex items-center gap-2 text-sm">
+                <Avatar name={recipient.fio} />
+                <span>
+                  <span className="block font-medium">{recipient.fio}</span>
+                  <span className="block text-xs text-muted">{recipient.department ?? recipient.business_unit}</span>
+                </span>
+              </span>
+              <button type="button" className="text-xs text-brand" onClick={() => setRecipient(null)}>
+                Изменить
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="mt-2 flex items-center gap-2 rounded-control border border-line px-3">
+                <Search className="size-4 text-muted" />
+                <input
+                  id="recipient"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Фамилия или имя коллеги"
+                  className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none"
+                />
+              </div>
+              {visiblePeople.length ? (
+                <ul className="mt-2 overflow-hidden rounded-control border border-line">
+                  {visiblePeople.map((person) => (
+                    <li key={person.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRecipient(person)
+                          setPeople([])
+                          setQuery('')
+                        }}
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-canvas"
+                      >
+                        <Avatar name={person.fio} />
+                        <span>
+                          <span className="block font-medium">{person.fio}</span>
+                          <span className="block text-xs text-muted">{person.department ?? person.business_unit}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
+
+      <div>
+        <label className="text-sm font-medium" htmlFor="reason">
+          Основание
+        </label>
+        <select
+          id="reason"
+          value={currentReason}
+          onChange={(event) => setReason(event.target.value)}
+          className="mt-2 h-10 w-full rounded-control border border-line bg-white px-3 text-sm outline-none focus:border-brand"
+        >
+          {(check?.allowed_reasons ?? reasons?.reasons ?? []).map((item) => (
+            <option key={item.code} value={item.code}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+        {check && !check.ok && check.blocked_message ? <p className="mt-1 text-xs text-danger">{check.blocked_message}</p> : null}
+      </div>
+
+      <div>
+        <label className="text-sm font-medium" htmlFor="text">
+          Что сделал коллега и какой результат
+        </label>
+        <textarea
+          id="text"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          rows={5}
+          placeholder={check?.hint ?? 'Опишите вклад: что было сделано, для кого и какой результат получился'}
+          className="mt-2 w-full rounded-control border border-line px-3 py-2 text-sm outline-none focus:border-brand"
+        />
+        <p className={`mt-1 text-xs ${remaining ? 'text-muted' : 'text-brand'}`}>
+          {remaining ? `Ещё ${remaining} символов до минимума` : 'Длина описания достаточная'}
+        </p>
+      </div>
+
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {message ? <p className="rounded-control bg-brand-soft px-3 py-2 text-sm text-brand">{message}</p> : null}
+
+      <button
+        type="submit"
+        disabled={pending || !currentReason || text.trim().length < minChars || (!recipient && !ticketId && !coffeePairId)}
+        className="h-10 self-start rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
+      >
+        {pending ? 'Отправляем…' : 'Отправить благодарность'}
+      </button>
+    </form>
+  )
+}
+
+function HrQueue({ onChanged }: { onChanged: () => void }) {
+  const [rows, setRows] = useState<HrThanks[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState<number | null>(null)
+
+  function load() {
+    hrThanks()
+      .then((page) => setRows(page.items))
+      .catch((reason: unknown) => setError(errorText(reason)))
+  }
+
+  useEffect(load, [])
+
+  async function decide(item: HrThanks, action: 'approve' | 'return' | 'reject') {
+    const comment = action === 'approve' ? null : window.prompt(action === 'return' ? 'Что уточнить у отправителя?' : 'Причина отклонения')
+    if (action !== 'approve' && !comment) return
+    setPending(item.id)
+    setError(null)
+    try {
+      await decideThanks(item.id, action, { comment, contribution_missing: false })
+      setRows((current) => (current ?? []).filter((row) => row.id !== item.id))
+      onChanged()
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
+      setPending(null)
+    }
+  }
+
+  if (error) return <p className="text-sm text-danger">{error}</p>
+  if (rows === null) return <p className="text-sm text-muted">Загружаем очередь HR…</p>
+  if (!rows.length) return <p className="rounded-panel bg-white p-4 text-sm text-muted shadow-card">Очередь пуста.</p>
+
+  return (
+    <div className="flex flex-col gap-3">
+      {rows.map((item) => (
+        <article key={item.id} className="rounded-panel bg-white p-4 shadow-card">
+          <div className="flex items-start gap-3">
+            <Avatar name={item.sender.fio} />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm">
+                <span className="font-semibold">{item.sender.fio}</span> → <span className="font-semibold">{item.recipient.fio}</span>
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                {item.reason_label} · {item.quarter} · {item.sender.department ?? item.sender.business_unit}
+              </p>
+              <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{item.text}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {item.sender_is_manager ? <span className="rounded-full bg-canvas px-2 py-0.5 text-[11px] text-muted">руководитель</span> : null}
+                {item.same_department ? <span className="rounded-full bg-[#FFF4E5] px-2 py-0.5 text-[11px] text-[#B45309]">один департамент</span> : null}
+                {item.flags.map((flag) => (
+                  <span key={flag.code} className="rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[11px] text-[#B91C1C]">
+                    {flag.label}
+                  </span>
+                ))}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={pending === item.id}
+                  onClick={() => void decide(item, 'approve')}
+                  className="h-9 rounded-control bg-brand px-3 text-xs font-medium text-white disabled:opacity-60"
+                >
+                  Согласовать
+                </button>
+                <button
+                  type="button"
+                  disabled={pending === item.id}
+                  onClick={() => void decide(item, 'return')}
+                  className="h-9 rounded-control border border-line px-3 text-xs font-medium disabled:opacity-60"
+                >
+                  Вернуть
+                </button>
+                <button
+                  type="button"
+                  disabled={pending === item.id}
+                  onClick={() => void decide(item, 'reject')}
+                  className="h-9 rounded-control border border-line px-3 text-xs font-medium text-danger disabled:opacity-60"
+                >
+                  Отклонить
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  )
+}
+
+function MerchShop() {
+  const [page, setPage] = useState<MerchPage | null>(null)
+  const [orders, setOrders] = useState<MerchOrder[]>([])
+  const [sizes, setSizes] = useState<Record<number, string>>({})
+  const [sites, setSites] = useState<Record<number, string>>({})
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState<number | null>(null)
+
+  useEffect(() => {
+    Promise.all([merch(), myMerchOrders()])
+      .then(([shop, mine]) => {
+        setPage(shop)
+        setOrders(mine)
+      })
+      .catch((reason: unknown) => setError(errorText(reason)))
+  }, [])
+
+  async function buy(item: MerchItem) {
+    if (!page) return
+    const site = sites[item.id] ?? page.sites[0] ?? ''
+    setPending(item.id)
+    setError(null)
+    try {
+      const result = await orderMerch({ item_id: item.id, size: sizes[item.id] ?? item.sizes[0] ?? null, site })
+      setMessage(result.message)
+      setPage({ ...page, balance: result.balance })
+      setOrders((current) => [result.order, ...current])
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
+      setPending(null)
+    }
+  }
+
+  if (error && !page) return <p className="text-sm text-danger">{error}</p>
+  if (!page) return <p className="text-sm text-muted">Загружаем магазин…</p>
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel bg-white p-4 shadow-card">
+        <p className="flex items-center gap-2 text-sm">
+          <Sprout className="size-4 text-brand" /> Баланс: <span className="font-semibold">{page.balance} гранул</span>
+        </p>
+        <p className="text-xs text-muted">Заказы: {orders.length}</p>
+      </div>
+      {message ? <p className="rounded-control bg-brand-soft px-3 py-2 text-sm text-brand">{message}</p> : null}
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {page.items.map((item) => (
+          <article key={item.id} className="flex flex-col gap-3 rounded-panel bg-white p-4 shadow-card">
+            <div className="flex items-start justify-between gap-2">
+              <span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand">
+                <Gift className="size-5" />
+              </span>
+              <span className="text-sm font-semibold">{item.price} гранул</span>
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold">{item.name}</h3>
+              {item.description ? <p className="mt-1 text-xs leading-snug text-muted">{item.description}</p> : null}
+            </div>
+            <div className="mt-auto flex flex-col gap-2">
+              {item.sizes.length ? (
+                <select
+                  value={sizes[item.id] ?? item.sizes[0]}
+                  onChange={(event) => setSizes((current) => ({ ...current, [item.id]: event.target.value }))}
+                  className="h-9 rounded-control border border-line bg-white px-2 text-xs"
+                >
+                  {item.sizes.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <select
+                value={sites[item.id] ?? page.sites[0] ?? ''}
+                onChange={(event) => setSites((current) => ({ ...current, [item.id]: event.target.value }))}
+                className="h-9 rounded-control border border-line bg-white px-2 text-xs"
+              >
+                {page.sites.map((site) => (
+                  <option key={site} value={site}>
+                    {site}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={!item.in_stock || !item.affordable || pending === item.id}
+                onClick={() => void buy(item)}
+                className="h-9 rounded-control bg-brand px-3 text-xs font-medium text-white disabled:opacity-50"
+              >
+                {!item.in_stock ? 'Нет в наличии' : !item.affordable ? 'Не хватает гранул' : pending === item.id ? 'Заказываем…' : 'Заказать'}
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+      {orders.length ? (
+        <section>
+          <h3 className="mb-2 text-sm font-semibold">Мои заказы</h3>
+          <ul className="overflow-hidden rounded-panel bg-white shadow-card">
+            {orders.map((order) => (
+              <li key={order.id} className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 text-sm last:border-b-0">
+                <span>
+                  <span className="block font-medium">{order.item_name}</span>
+                  <span className="text-xs text-muted">
+                    № {order.number} · {order.site}
+                    {order.size ? ` · ${order.size}` : ''}
+                  </span>
+                </span>
+                <span className="text-xs text-brand">{order.status_label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  )
+}
 
 export function ThanksPage() {
+  const me = useSession((state) => state.me)
+  const [params] = useSearchParams()
+  const ticketId = params.get('ticket_id') ? Number(params.get('ticket_id')) : null
+  const coffeePairId = params.get('coffee_pair_id') ? Number(params.get('coffee_pair_id')) : null
+  const [tab, setTab] = useState<Tab>(ticketId || coffeePairId ? 'new' : 'feed')
+  const [reasons, setReasons] = useState<ThanksReasons | null>(null)
+  const [feedItems, setFeedItems] = useState<Thanks[] | null>(null)
+  const [mine, setMine] = useState<Thanks[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  const isHr = Boolean(me?.roles.includes('hr_admin'))
+  const tabs = useMemo(() => {
+    const base: { id: Tab; label: string }[] = [
+      { id: 'feed', label: 'Лента' },
+      { id: 'new', label: 'Поблагодарить' },
+      { id: 'mine', label: 'Мои' },
+      { id: 'merch', label: 'Магазин' },
+    ]
+    if (isHr) base.push({ id: 'hr', label: 'Очередь HR' })
+    return base
+  }, [isHr])
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([thanksReasons(), feed(20), myThanks('sent')])
+      .then(([reasonList, feedPage, minePage]) => {
+        if (cancelled) return
+        setReasons(reasonList)
+        setFeedItems(feedPage.items)
+        setMine(minePage.items)
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(errorText(reason))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [refreshKey])
+
+  useEffect(() => {
+    if (!isHr || tab !== 'hr') return
+    // очередь загружается внутри HrQueue
+  }, [isHr, tab])
+
+  if (error && !feedItems) return <p className="mx-auto max-w-4xl px-5 py-10 text-sm text-danger">{error}</p>
+
   return (
-    <PageStub
-      eyebrow={grainsAccount.programName}
-      title="Признание"
-      note={`Благодарность коллеге, очередь HR, лента и магазин. Валюта программы — ${grainsAccount.currency}.`}
-    />
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 px-5 py-5 xl:pr-[var(--dock,12rem)]">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-muted">Программа признания</p>
+          <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold">
+            <Award className="size-6 text-brand" /> Урожай вклада
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            Благодарите коллег из других подразделений за конкретный вклад. Гранулы обмениваются на мерч, лидеров квартала выбирают по описаниям.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Link to={routes.team} className="inline-flex items-center gap-1 text-sm font-medium text-brand">
+            Команда <ChevronRight className="size-4" />
+          </Link>
+          <Link to={routes.profile} className="inline-flex items-center gap-1 text-sm font-medium text-brand">
+            Мой баланс <ChevronRight className="size-4" />
+          </Link>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`h-9 rounded-control px-3 text-sm font-medium ${tab === item.id ? 'bg-brand text-white' : 'bg-white text-muted shadow-card'}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'new' ? (
+        <NewThanks
+          reasons={reasons}
+          ticketId={ticketId}
+          coffeePairId={coffeePairId}
+          onCreated={() => setRefreshKey((value) => value + 1)}
+        />
+      ) : null}
+
+      {tab === 'feed' ? (
+        feedItems === null ? (
+          <p className="text-sm text-muted">Загружаем ленту…</p>
+        ) : feedItems.length ? (
+          <div className="flex flex-col gap-3">
+            {feedItems.map((item) => (
+              <ThanksCard key={item.id} item={item} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-panel bg-white p-4 text-sm text-muted shadow-card">Пока нет благодарностей. Начните первым.</p>
+        )
+      ) : null}
+
+      {tab === 'mine' ? (
+        mine === null ? (
+          <p className="text-sm text-muted">Загружаем…</p>
+        ) : mine.length ? (
+          <div className="flex flex-col gap-3">
+            {mine.map((item) => (
+              <ThanksCard key={item.id} item={item} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-panel bg-white p-4 text-sm text-muted shadow-card">Вы ещё не отправляли благодарности.</p>
+        )
+      ) : null}
+
+      {tab === 'hr' && isHr ? <HrQueue onChanged={() => setRefreshKey((value) => value + 1)} /> : null}
+      {tab === 'merch' ? <MerchShop /> : null}
+
+      <p className="flex items-center gap-2 text-xs text-muted">
+        <Heart className="size-3" /> Благодарность — только за вклад, а не за количество. Один департамент не может благодарить сам себя.
+      </p>
+    </div>
   )
 }

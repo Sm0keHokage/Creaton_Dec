@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     ai_gateway_prompt_name: str = "portal_assistant"
     ai_gateway_prompt_source: str = "portal"
     ai_gateway_timeout_s: float = 20.0
+    # ИИ-2/ИИ-3: если лексический поиск не нашёл услугу, модель выбирает до 3 услуг из каталога.
+    # Выключатель на случай, если локальная модель недоступна: поиск продолжит работать как раньше.
+    ai_gateway_classify: bool = True
+    ai_gateway_classify_limit: int = 3
 
     # Почта: stub - письма пишутся в лог, smtp - отправка через SMTP-сервер
     mail_mode: str = "stub"
