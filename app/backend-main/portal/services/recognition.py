@@ -1,7 +1,6 @@
 """Признание: благодарности, согласование HR, итоги квартала, гранулы."""
 
 import logging
-from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from rapidfuzz import fuzz
@@ -9,7 +8,11 @@ from sqlalchemy import func, or_, select, text, true
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.config import get_settings
+from portal.domain.recognition import CheckResult
+from portal.domain.user import CurrentUser
+from portal.exceptions import RecognitionError
 from portal.models import (
     FINAL_STATUSES,
     THANKS_STATUSES,
@@ -20,11 +23,9 @@ from portal.models import (
     Thanks,
     Ticket,
     UserSettings,
-    utcnow,
 )
 from portal.schemas.recognition import EmployeeShort, HrThanksOut, ReasonOut, ThanksCheckOut, ThanksOut
 from portal.services.notifications import notify, send_pending_push
-from portal.services.profile import CurrentUser
 
 log = logging.getLogger(__name__)
 
@@ -66,14 +67,6 @@ MANUAL_REASONS = [
     "Участие в корпоративной волонтёрской акции",
     "Особое достижение по решению руководства",
 ]
-
-
-class RecognitionError(Exception):
-    def __init__(self, status_code: int, detail: str, errors: dict[str, str] | None = None):
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
-        self.errors = errors
 
 
 # --- кварталы ---
@@ -140,31 +133,19 @@ def blocked_message(sender: Employee, recipient: Employee) -> str | None:
     return None
 
 
+def check_out(result: CheckResult) -> ThanksCheckOut:
+    return ThanksCheckOut(
+        ok=result.ok,
+        recipient=employee_short(result.recipient) if result.recipient else None,
+        allowed_reasons=result.reasons,
+        blocked_message=result.blocked,
+        errors=result.errors,
+        min_chars=get_settings().thanks_min_chars,
+        remaining_chars=result.remaining,
+    )
+
+
 # --- проверка и создание ---
-
-
-@dataclass
-class CheckResult:
-    ok: bool
-    recipient: Employee | None
-    reasons: list[ReasonOut]
-    blocked: str | None
-    errors: dict[str, str] = field(default_factory=dict)
-    remaining: int = 0
-    source: str = "profile"
-    ticket_id: int | None = None
-    coffee_pair_id: int | None = None
-
-    def out(self) -> ThanksCheckOut:
-        return ThanksCheckOut(
-            ok=self.ok,
-            recipient=employee_short(self.recipient) if self.recipient else None,
-            allowed_reasons=self.reasons,
-            blocked_message=self.blocked,
-            errors=self.errors,
-            min_chars=get_settings().thanks_min_chars,
-            remaining_chars=self.remaining,
-        )
 
 
 async def check_thanks(

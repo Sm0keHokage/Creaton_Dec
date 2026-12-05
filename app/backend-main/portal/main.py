@@ -9,7 +9,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from portal.api import (
+from portal.config import get_settings
+from portal.db import dispose_engine
+from portal.observability.logging_setup import setup_logging
+from portal.observability.metrics import HTTP_LATENCY, HTTP_REQUESTS
+from portal.observability.request_id import request_id_var
+from portal.redis_client import close_redis
+from portal.routers import (
     admin,
     auth,
     bot,
@@ -25,11 +31,6 @@ from portal.api import (
     team,
     tickets,
 )
-from portal.config import get_settings
-from portal.db import dispose_engine
-from portal.logging_setup import request_id_var, setup_logging
-from portal.metrics import HTTP_LATENCY, HTTP_REQUESTS
-from portal.redis_client import close_redis
 
 log = logging.getLogger("portal")
 

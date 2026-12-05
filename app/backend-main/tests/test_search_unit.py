@@ -2,8 +2,10 @@
 
 import pytest
 
-from portal.search.index import ClarificationOption, Hit, SearchIndex, make_doc
-from portal.search.ranking import Weights, popularity_from_counts, rank, score
+from portal.domain.search import ClarificationOption, Hit, Weights
+from portal.search.builders import make_doc
+from portal.search.index import SearchIndex
+from portal.search.ranking import popularity_from_counts, rank, score
 from portal.search.text import is_typo_of, normalize, switch_layout, tokens
 from portal.seed.catalog_structure import CLARIFICATIONS, SERVICES
 

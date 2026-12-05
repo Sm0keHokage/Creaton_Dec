@@ -3,6 +3,8 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.domain.user import CurrentUser
+from portal.exceptions import RecognitionError
 from portal.models import (
     MERCH_STATUSES,
     AuditLog,
@@ -14,8 +16,7 @@ from portal.models import (
 )
 from portal.schemas.recognition import MerchItemOut, MerchOrderOut
 from portal.services.notifications import notify, send_pending_push
-from portal.services.profile import CurrentUser
-from portal.services.recognition import RecognitionError, balance, employee_short
+from portal.services.recognition import balance, employee_short
 
 SITES = ["Пермь", "Березники", "Москва", "Кирово-Чепецк"]
 

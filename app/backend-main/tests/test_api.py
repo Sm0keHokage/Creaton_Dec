@@ -334,7 +334,7 @@ async def test_notifications_and_push(client, as_user):
 
 async def test_status_sync_creates_notification(client, as_user):
     from portal.db import session_factory
-    from portal.integrations.itilium import StubItiliumClient
+    from portal.integrations.itilium.stub_client import StubItiliumClient
     from portal.models import Ticket
     from portal.services.tickets import apply_changes
 

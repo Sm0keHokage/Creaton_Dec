@@ -2,13 +2,16 @@
 
 import logging
 import random
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.config import get_settings
+from portal.domain.coffee import Candidate
+from portal.domain.user import CurrentUser
+from portal.exceptions import RecognitionError
 from portal.models import (
     ACTIVE_PAIR_STATUSES,
     COFFEE_STATUSES,
@@ -18,7 +21,6 @@ from portal.models import (
     CoffeeProfile,
     Employee,
     RoleAssignment,
-    utcnow,
 )
 from portal.schemas.coffee import (
     CoffeeCurrent,
@@ -28,8 +30,7 @@ from portal.schemas.coffee import (
     CoffeeProfileOut,
 )
 from portal.services.notifications import notify, send_pending_push
-from portal.services.profile import CurrentUser
-from portal.services.recognition import RecognitionError, employee_short
+from portal.services.recognition import employee_short
 
 log = logging.getLogger(__name__)
 
@@ -39,14 +40,6 @@ PAIR_LIFETIME_DAYS = 31
 
 
 # --- подбор пар (чистая логика, без БД) ---
-
-
-@dataclass(frozen=True)
-class Candidate:
-    employee_id: int
-    department_id: int | None
-    format: str
-    priority: bool
 
 
 def pair_up(

@@ -6,7 +6,8 @@ from typing import Any
 from sqlalchemy import ForeignKey, Index, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from portal.models.base import Base, utcnow
+from portal.clock import utcnow
+from portal.models.base import Base
 
 THANKS_STATUSES = {
     "pending": "На согласовании",

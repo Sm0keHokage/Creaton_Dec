@@ -83,3 +83,11 @@ class MatchOut(ApiModel):
     pairs: int
     unmatched: int
     expired: int
+
+
+class ComplaintOut(BaseModel):
+    id: int
+    pair_id: int
+    author_id: int
+    text: str
+    created_at: datetime

@@ -5,8 +5,10 @@ from datetime import timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.config import get_settings
-from portal.models import WAITING_STATUSES, News, Service, Ticket, utcnow
+from portal.domain.user import CurrentUser
+from portal.models import WAITING_STATUSES, News, Service, Ticket
 from portal.schemas.home import (
     Banner,
     BannerAction,
@@ -21,7 +23,7 @@ from portal.schemas.home import (
 )
 from portal.services.catalog import favorite_ids, list_categories
 from portal.services.favorites import frequent, list_favorites
-from portal.services.profile import CurrentUser, get_settings_row
+from portal.services.profile import get_settings_row
 from portal.services.tickets import to_short
 
 SEARCH_HINT = "Например: не печатает принтер"

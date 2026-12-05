@@ -1,0 +1,211 @@
+# Весь стенд одной командой: cp .env.example .env && docker compose up -d --build
+#
+#   frontend     :8080  статика SPA, /api -> backend
+#   backend      :8000  API портала (миграции и демо-данные - в backend-migrate)
+#   ai-gateway   :8100  шлюз к моделям; backend зовёт его для Помощника (RAG_MODE=gateway)
+#   gateway-prompt      одноразово заливает промпт portal_assistant в шлюз
+#
+# Порты открыты только на 127.0.0.1: снаружи ходят через nginx сервера.
+# Профиль proxy: Xray для внешних API шлюза.
+
+name: creaton
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+asyncpg://${PORTAL_DB_USER:-portal}:${PORTAL_DB_PASSWORD:-portal}@portal-db:5432/${PORTAL_DB_NAME:-portal}
+  REDIS_URL: redis://redis:6379/0
+  SECRET_KEY: ${SECRET_KEY:-change-me}
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-internal}
+  AUTH_MODE: ${AUTH_MODE:-demo}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  CORS_ORIGINS: ${SITE_URL:-http://localhost:8080}
+  PUBLIC_BASE_URL: ${SITE_URL:-http://localhost:8080}
+  ITILIUM_MODE: ${ITILIUM_MODE:-stub}
+  ORG_SOURCE: ${ORG_SOURCE:-csv}
+  RAG_MODE: ${RAG_MODE:-gateway}
+  AI_GATEWAY_URL: http://ai-gateway:8100
+  AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:-change-me-gateway}
+  AI_GATEWAY_PROVIDER: ${AI_GATEWAY_PROVIDER:-local_rag}
+  AI_GATEWAY_TIMEOUT_S: ${AI_GATEWAY_TIMEOUT_S:-20}
+  MODULE_RECOGNITION: ${MODULE_RECOGNITION:-true}
+  MODULE_COFFEE: ${MODULE_COFFEE:-true}
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:portal@example.local}
+  UPLOAD_DIR: /data/uploads
+  LOG_JSON: "true"
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+services:
+  portal-db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PORTAL_DB_USER:-portal}
+      POSTGRES_PASSWORD: ${PORTAL_DB_PASSWORD:-portal}
+      POSTGRES_DB: ${PORTAL_DB_NAME:-portal}
+    volumes:
+      - portal_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  gateway-db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${GATEWAY_DB_USER:-llm_user}
+      POSTGRES_PASSWORD: ${GATEWAY_DB_PASSWORD:-llm_pass}
+      POSTGRES_DB: ${GATEWAY_DB_NAME:-llm_gateway}
+    volumes:
+      - gateway_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # База 0 - бэкенд (кэш, блокировки задач), база 1 - шлюз (rate limit)
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend-migrate:
+    build:
+      context: ./app/backend-main
+      args:
+        INSTALL_DEV: ${INSTALL_DEV:-false}
+    environment:
+      <<: *backend-env
+      DEMO_SEED: ${DEMO_SEED:-true}
+      SYNC_REFERENCE_DATA: ${SYNC_REFERENCE_DATA:-false}
+    command: ["python", "-m", "portal.cli", "bootstrap"]
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      portal-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: ./app/backend-main
+      args:
+        INSTALL_DEV: ${INSTALL_DEV:-false}
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      SCHEDULER_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      backend-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  ai-gateway:
+    build: ./app/ai-gateway
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${GATEWAY_ENVIRONMENT:-production}
+      SERVICE_HOST: 0.0.0.0
+      SERVICE_PORT: "8100"
+      DB_HOST: gateway-db
+      DB_PORT: "5432"
+      DB_NAME: ${GATEWAY_DB_NAME:-llm_gateway}
+      DB_USER: ${GATEWAY_DB_USER:-llm_user}
+      DB_PASSWORD: ${GATEWAY_DB_PASSWORD:-llm_pass}
+      # Ключ, с которым ходит бэкенд портала
+      ALLOWED_API_KEYS: ${AI_GATEWAY_API_KEY:-change-me-gateway}
+      ALLOWED_ORIGINS: ${SITE_URL:-http://localhost:8080}
+      ADMIN_USERNAME: ${GATEWAY_ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${GATEWAY_ADMIN_PASSWORD:-change-me}
+      ADMIN_SECRET_TOKEN: ${GATEWAY_ADMIN_SECRET_TOKEN:-change-me-token}
+      # production требует secure-cookie; админка открывается через SSH-туннель на localhost
+      ADMIN_COOKIE_SECURE: ${GATEWAY_ADMIN_COOKIE_SECURE:-true}
+      LOCAL_RAG_BASE_URL: ${LOCAL_RAG_BASE_URL:-}
+      LOCAL_RAG_API_KEY: ${LOCAL_RAG_API_KEY:-}
+      LOCAL_RAG_DEFAULT_MODEL: ${LOCAL_RAG_DEFAULT_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
+      LOCAL_RAG_TIMEOUT_SECONDS: ${LOCAL_RAG_TIMEOUT_SECONDS:-30}
+      LOCAL_RAG_CONNECT_TIMEOUT_SECONDS: ${LOCAL_RAG_CONNECT_TIMEOUT_SECONDS:-3}
+      LOCAL_RAG_IN_AUTO: ${LOCAL_RAG_IN_AUTO:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PROXY_ENABLED: ${PROXY_ENABLED:-false}
+      PROXY_URL: socks5://xray:10808
+      RATE_LIMIT_ENABLED: "true"
+      # Все запросы бэкенда идут с одним ключом, поэтому лимит выше, чем у шлюза по умолчанию
+      RATE_LIMIT_PER_MINUTE: ${GATEWAY_RATE_LIMIT_PER_MINUTE:-600}
+      RATE_LIMIT_BACKEND: redis
+      REDIS_URL: redis://redis:6379/1
+      METRICS_ENABLED: "true"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8100}:8100"
+    # Ollama на хосте доступна как host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      default:
+        aliases: [llm_gateway]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    depends_on:
+      gateway-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8100/docs"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # Промпт Помощника хранится в БД шлюза: создаётся или обновляется из app/ai-gateway/prompts
+  gateway-prompt:
+    build: ./app/ai-gateway
+    command: ["python", "scripts/portal_assistant.py", "--base-url", "http://ai-gateway:8100", "upsert-prompt"]
+    environment:
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:-change-me-gateway}
+    restart: "no"
+    depends_on:
+      ai-gateway:
+        condition: service_healthy
+
+  frontend:
+    build: ./app/frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
+
+  xray:
+    image: teddysun/xray:latest
+    profiles: [proxy]
+    restart: unless-stopped
+    volumes:
+      - ./app/ai-gateway/xray.json:/etc/xray/config.json:ro
+
+volumes:
+  portal_pgdata:
+  gateway_pgdata:
+  uploads:

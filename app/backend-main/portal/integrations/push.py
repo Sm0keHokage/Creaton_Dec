@@ -1,27 +1,15 @@
 """Web Push (VAPID). Без ключей уведомление только пишется в лог (заглушка)."""
 
-from __future__ import annotations
-
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
 
 from portal.config import get_settings
-from portal.metrics import PUSH_SENT
+from portal.domain.push import PushTarget
+from portal.exceptions import PushGone
+from portal.observability.metrics import PUSH_SENT
 
 log = logging.getLogger(__name__)
-
-
-@dataclass
-class PushTarget:
-    endpoint: str
-    p256dh: str
-    auth: str
-
-
-class PushGone(Exception):
-    """Подписка больше не действует (404/410): её нужно удалить."""
 
 
 def _send_sync(target: PushTarget, payload: dict, private_key: str, subject: str) -> None:

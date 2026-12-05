@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.config import get_settings
+from portal.domain.user import CurrentUser
 from portal.models import SERVICE_TYPES, Category, Favorite, Service
 from portal.schemas.catalog import (
     CategoryOut,
@@ -16,7 +17,6 @@ from portal.schemas.catalog import (
     ServiceDetail,
 )
 from portal.services.forms import resolved_fields
-from portal.services.profile import CurrentUser
 from portal.services.stats import popularity_map, requests_map
 
 SLA_FILTERS = {"1": (0, 1), "3": (0, 3), "more": (4, 10_000)}

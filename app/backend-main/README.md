@@ -8,29 +8,36 @@ APScheduler, Docker Compose. OpenAPI-схема - контракт с фронт
 
 ## Запуск
 
+Весь стенд (фронтенд, бэкенд, ai-gateway) поднимается из `docker-compose.yml` в корне репозитория - см.
+[README в корне](../../README.md). Бэкенд отдельно, без шлюза (Помощник работает по своей базе):
+
 ```bash
 cp .env.example .env          # поменять SECRET_KEY и INTERNAL_API_KEY
 docker compose up -d --build  # db, redis, migrate (миграции + демо-данные), api
 ```
 
 - Swagger: http://127.0.0.1:8000/api/docs, схема: http://127.0.0.1:8000/api/openapi.json
-- Проверка: `curl http://127.0.0.1:8000/health` → `{"status":"ok"}`, готовность БД и Redis - `/health/ready`
+- Проверка: `curl http://127.0.0.1:8000/health` → `{"status":"ok"}`, готовность БД, Redis и шлюза - `/health/ready`
 - Порт api публикуется только на 127.0.0.1. Снаружи - через nginx (`/api/` → `127.0.0.1:8000`).
   `/metrics` (Prometheus) наружу не открывать.
 
-Демо-данные загружаются при первом запуске (`DEMO_SEED=true`, если в БД нет услуг). Повторно, с очисткой заявок,
-журналов, благодарностей и кофе-пар:
+### Данные
+
+- Первый запуск на пустой БД (`DEMO_SEED=true`): оргструктура из `data/demo/*.csv`, каталог из
+  `data/catalog/catalog_2025.xlsx` и `portal/seed/catalog_structure.py`, дерево Помощника, новости, демо-заявки,
+  благодарности, мерч, кофе-пары.
+- Следующие запуски: только миграции. `SYNC_REFERENCE_DATA=true` - при каждом запуске ещё подтягиваются
+  оргструктура, каталог и дерево Помощника; заявки и прочие данные пользователей не трогаются. Правки каталога
+  через админку для услуг из структуры каталога при этом перезаписываются.
+- Вручную (в общем compose сервис называется `backend`, здесь - `api`):
 
 ```bash
-docker compose run --rm api python -m portal.cli seed --reset
+docker compose exec api python -m portal.cli sync-reference   # справочники из data/ и кода
+docker compose exec api python -m portal.cli seed             # всё демо заново
+docker compose exec api python -m portal.cli seed --reset     # с очисткой заявок, журналов, благодарностей
 ```
 
-### Демо-стенд
-
-`deploy.sh` в корне репозитория запускается GitHub Actions после push в `dev` (пользователь `deploy`, группа
-`docker`): при первом запуске создаёт `app/backend-main/.env` со случайными секретами, затем
-`docker compose -p creaton-backend up -d --build` и ждёт `/health`. nginx отдаёт `/api/` с бэкенда:
-https://creaton-dec.duckdns.org/api/docs.
+- Новые данные во время работы - через API: админка каталога и синонимов, заявки, благодарности и т. д.
 
 ### Вход в демо
 
@@ -66,27 +73,43 @@ API-тесты создают отдельную БД `<имя>_test` и баз�
 ## Команды
 
 `python -m portal.cli <команда>`: `bootstrap`, `migrate`, `seed [--reset]`, `import-catalog`, `import-employees`,
-`popularity`, `sync-tickets`, `close-quarter [--quarter 2026-Q4]`, `coffee-match`,
+`popularity`, `sync-tickets`, `close-quarter [--quarter 2026-Q4]`, `coffee-match`, `sync-reference`,
+`assistant-check "текст"` (запрос Помощнику текущим путём - проверка связки со шлюзом),
 `export-openapi [--out openapi.json]`.
 
 ## Структура
 
+Раскладка как в ai-gateway: слои в отдельных модулях, в модуле - либо классы, либо функции (классы и функции
+в одном файле не смешиваются). Эндпоинты не содержат схем, логика не содержит классов.
+
 ```
 portal/
-  main.py            приложение, request_id, метрики, CORS
-  config.py          настройки (переменные окружения)
+  main.py            приложение: request_id, CORS, подключение роутеров
+  settings.py        класс Settings (переменные окружения)
+  config.py          get_settings()
+  dependencies.py    сессия, текущий сотрудник, роли, флаги модулей, внутренний ключ
+  exceptions.py      TicketError, RecognitionError, FavoriteError, FormError, PushGone, GatewayError
+  clock.py           utcnow()
+  db.py, redis_client.py, cli.py
+  routers/           эндпоинты (только функции и router)
+  schemas/           Pydantic-схемы запросов и ответов
+  domain/            dataclass и Protocol, не относящиеся к API: CurrentUser, Hit, AssistRequest, ItiliumTicket ...
   models/            таблицы: сервисы, признание, кофе-встречи
-  api/               эндпоинты
-  services/          логика: каталог, поиск, заявки, главная, Помощник, отчёты, признание, мерч, лидеры, кофе
-  search/            обработка текста, индекс по своей базе, итоговая оценка выдачи
-  integrations/      Итилиум, оргструктура, rag-service, Web Push: интерфейс + заглушка
+  services/          логика (только функции): каталог, поиск, заявки, главная, Помощник, отчёты, признание, мерч, лидеры, кофе
+  search/            index.py (SearchIndex), builders.py, ranking.py, holder.py, text.py
+  integrations/      по подпакету на систему: itilium, orgsource, rag, gateway (ai-gateway), push
+  observability/     логирование (формат, request_id) и метрики
   jobs/              фоновые задачи APScheduler
   seed/              структура каталога, дерево Помощника, демо-данные
 migrations/          Alembic
 data/catalog/        «Выгрузка СП 2025_Каталог сервисов.xlsx» (catalog_2025.xlsx)
 data/demo/           подразделения, сотрудники, тестовые персоны
+docs/                описание API для фронтенда
 tests/
 ```
+
+В подпакете интеграции: `provider.py` - получение клиента по настройкам, `stub_client.py` / `http_client.py` -
+реализации, интерфейсы и данные - в `domain/`.
 
 ## API (префикс /api)
 
@@ -189,13 +212,21 @@ tests/
 
 | Система | Интерфейс | Сейчас | Переключение |
 |---|---|---|---|
-| Итилиум | `integrations/itilium.py: ItiliumClient` | `StubItiliumClient`: своя таблица, сам двигает заявки по этапам раз в `STUB_PROGRESS_MINUTES` | `ITILIUM_MODE=http` + реализация `HttpItiliumClient` |
-| Оргструктура | `integrations/orgsource.py: OrgSource` | `CsvOrgSource` из `data/demo` | `ORG_SOURCE=ad` + реализация `AdOrgSource` |
-| rag-service | `integrations/rag.py: RagClient` | `StubRagClient` на своём индексе | `RAG_MODE=http`, `RAG_URL` |
-| SSO | `api/deps.py` | Вход тестовой персоной | `AUTH_MODE=header`: логин из `X-Remote-User`, который ставит SSO-прокси (Kerberos / ADFS). API должен быть доступен только через этот прокси |
+| Итилиум | `domain/itilium.py: ItiliumClient`, `integrations/itilium/` | `StubItiliumClient`: своя таблица, сам двигает заявки по этапам раз в `STUB_PROGRESS_MINUTES` | `ITILIUM_MODE=http` + реализация `HttpItiliumClient` |
+| Оргструктура | `domain/orgsource.py: OrgSource`, `integrations/orgsource/` | `CsvOrgSource` из `data/demo` | `ORG_SOURCE=ad` + реализация `AdOrgSource` |
+| Помощник | `integrations/gateway/`, `integrations/rag/` | `RAG_MODE=gateway`: свой поиск + модель через ai-gateway; при сбое - `StubRagClient` | `RAG_MODE=stub` - без модели; `RAG_MODE=http` - отдельный rag-service |
+| SSO | `dependencies.py` | Вход тестовой персоной | `AUTH_MODE=header`: логин из `X-Remote-User`, который ставит SSO-прокси (Kerberos / ADFS). API должен быть доступен только через этот прокси |
 | Web Push | `integrations/push.py` | Без ключей VAPID push пишется в лог | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` |
 
-### Контракт rag-service
+### Помощник через ai-gateway
+
+`RAG_MODE=gateway`, `AI_GATEWAY_URL`, `AI_GATEWAY_API_KEY`, `AI_GATEWAY_PROVIDER=local_rag`. Бэкенд находит до 5
+карточек и до 3 статей своим поиском, берёт id промпта `portal_assistant` из `GET /api/prompts?source=portal`
+шлюза и вызывает `POST /api/complete` с JSON-схемой ответа (услуга - только из кандидатов). Ответ проверяется
+ещё раз; поля профиля модель не спрашивает. Ошибка шлюза или модели - ответ по своей базе. Промпт заливает
+`python scripts/portal_assistant.py upsert-prompt` шлюза (в общем compose - сервис `gateway-prompt`).
+
+### Контракт rag-service (RAG_MODE=http)
 
 Портал вызывает:
 

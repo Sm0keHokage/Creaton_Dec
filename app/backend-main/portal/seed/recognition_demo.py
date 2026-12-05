@@ -5,6 +5,7 @@ from datetime import timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.models import (
     CoffeeMessage,
     CoffeePair,
@@ -16,7 +17,6 @@ from portal.models import (
     MerchItem,
     MerchOrder,
     Thanks,
-    utcnow,
 )
 from portal.services.recognition import compute_flags, previous_quarter, quarter_label, quarter_of
 

@@ -7,9 +7,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.config import get_settings
-from portal.integrations.rag import get_http_rag
-from portal.metrics import RAG_FALLBACKS, SEARCHES
+from portal.domain.search import Hit, Weights
+from portal.domain.user import CurrentUser
+from portal.integrations.rag.provider import get_http_rag
 from portal.models import Category, SearchLog, Service
+from portal.observability.metrics import RAG_FALLBACKS, SEARCHES
 from portal.schemas.catalog import CategoryShort
 from portal.schemas.search import (
     ClarificationButton,
@@ -20,11 +22,10 @@ from portal.schemas.search import (
     SuggestResponse,
 )
 from portal.search.holder import get_index
-from portal.search.index import Hit, SearchIndex
-from portal.search.ranking import Weights, rank
+from portal.search.index import SearchIndex
+from portal.search.ranking import rank
 from portal.search.text import normalize
 from portal.services.catalog import favorite_ids, services_by_ids, to_card
-from portal.services.profile import CurrentUser
 from portal.services.stats import history_counts, popularity_map
 
 log = logging.getLogger(__name__)

@@ -5,12 +5,12 @@ from datetime import datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from portal.clock import utcnow
 from portal.config import get_settings
 from portal.db import session_factory
-from portal.integrations.itilium import get_itilium
-from portal.integrations.orgsource import get_org_source
-from portal.metrics import JOB_RUNS
-from portal.models import utcnow
+from portal.integrations.itilium.provider import get_itilium
+from portal.integrations.orgsource.provider import get_org_source
+from portal.observability.metrics import JOB_RUNS
 from portal.redis_client import get_redis, job_lock
 from portal.search import holder
 from portal.services.org import sync_org

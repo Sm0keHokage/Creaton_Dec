@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.models import (
     BotNode,
     Category,
@@ -25,7 +26,6 @@ from portal.models import (
     Ticket,
     TicketStatusHistory,
     UserSettings,
-    utcnow,
 )
 from portal.search import holder
 from portal.seed.bot_tree import BOT_TREE

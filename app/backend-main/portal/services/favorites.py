@@ -1,25 +1,18 @@
 """«Избранное» и «Частые запросы»."""
 
-from dataclasses import dataclass
-
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.domain.favorites import Frequent, FrequentItem
+from portal.domain.user import CurrentUser
+from portal.exceptions import FavoriteError
 from portal.models import Favorite, Service, Ticket
 from portal.schemas.catalog import ServiceCard
 from portal.services.catalog import favorite_ids, services_by_ids, to_card
-from portal.services.profile import CurrentUser
 from portal.services.stats import history_counts, popularity_map
 
 FAVORITES_LIMIT = 8
 FREQUENT_LIMIT = 5
-
-
-class FavoriteError(Exception):
-    def __init__(self, status_code: int, detail: str):
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 async def list_favorites(session: AsyncSession, user: CurrentUser) -> list[ServiceCard]:
@@ -72,22 +65,6 @@ async def reorder_favorites(
         current[service_id].position = position
     await session.commit()
     return await list_favorites(session, user)
-
-
-@dataclass
-class FrequentItem:
-    service: ServiceCard
-    count: int
-    last_ticket_id: int | None
-
-
-@dataclass
-class Frequent:
-    basis: (
-        str  # history - по заявкам сотрудника, department - популярное в подразделении, company - в компании
-    )
-    caption: str
-    items: list[FrequentItem]
 
 
 async def frequent(session: AsyncSession, user: CurrentUser) -> Frequent:

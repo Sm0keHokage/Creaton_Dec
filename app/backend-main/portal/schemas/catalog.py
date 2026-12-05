@@ -1,6 +1,6 @@
 from typing import Any
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from portal.schemas.common import ApiModel
 
@@ -64,3 +64,7 @@ class CategoryServices(ApiModel):
     items: list[ServiceCard]
     breadcrumbs: list[dict[str, Any]]
     free_form_hint: str = "Не нашли? Опишите своими словами"
+
+
+class FavoritesOrder(BaseModel):
+    service_ids: list[int]

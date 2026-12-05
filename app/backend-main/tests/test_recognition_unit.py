@@ -4,7 +4,8 @@ import random
 from datetime import date
 from types import SimpleNamespace
 
-from portal.services.coffee import Candidate, pair_up
+from portal.domain.coffee import Candidate
+from portal.services.coffee import pair_up
 from portal.services.recognition import (
     MANAGER_REASON,
     SAME_DEPARTMENT_MESSAGE,

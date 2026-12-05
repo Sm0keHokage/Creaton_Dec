@@ -4,7 +4,8 @@ from typing import Any
 from sqlalchemy import ForeignKey, Index, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from portal.models.base import Base, utcnow
+from portal.clock import utcnow
+from portal.models.base import Base
 
 SERVICE_TYPES = {
     "broken": "Что-то сломалось",

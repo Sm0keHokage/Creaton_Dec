@@ -5,8 +5,11 @@ from collections import Counter
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.config import get_settings
-from portal.models import AuditLog, Employee, LeaderNomination, LeaderStatus, Thanks, utcnow
+from portal.domain.user import CurrentUser
+from portal.exceptions import RecognitionError
+from portal.models import AuditLog, Employee, LeaderNomination, LeaderStatus, Thanks
 from portal.schemas.recognition import (
     LeaderStatusOut,
     NominationOut,
@@ -16,10 +19,8 @@ from portal.schemas.recognition import (
     YearCandidate,
 )
 from portal.services.notifications import notify, send_pending_push
-from portal.services.profile import CurrentUser
 from portal.services.recognition import (
     ALL_REASONS,
-    RecognitionError,
     current_quarter,
     employee_short,
     employees_map,

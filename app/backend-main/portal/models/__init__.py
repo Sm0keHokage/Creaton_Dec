@@ -1,4 +1,4 @@
-from portal.models.base import Base, utcnow
+from portal.models.base import Base
 from portal.models.catalog import SERVICE_TYPES, Category, Service, ServiceLegacyMap, ServiceStats, Synonym
 from portal.models.coffee import (
     ACTIVE_PAIR_STATUSES,
@@ -39,7 +39,6 @@ from portal.models.tickets import (
 
 __all__ = [
     "Base",
-    "utcnow",
     "SERVICE_TYPES",
     "Category",
     "Service",

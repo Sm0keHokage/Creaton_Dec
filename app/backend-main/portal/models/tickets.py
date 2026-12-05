@@ -6,7 +6,8 @@ from sqlalchemy import BigInteger, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from portal.models.base import Base, utcnow
+from portal.clock import utcnow
+from portal.models.base import Base
 from portal.models.catalog import Category, Service
 
 # Статусы заявок Итилиума (дерево чат-бота, «Статусы обращений»)

@@ -5,7 +5,7 @@ import logging
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from portal.integrations.orgsource import OrgSource
+from portal.domain.orgsource import OrgSource
 from portal.models import ROLES, Department, Employee, RoleAssignment
 
 log = logging.getLogger(__name__)

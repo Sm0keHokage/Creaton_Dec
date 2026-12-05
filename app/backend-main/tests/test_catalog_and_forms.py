@@ -7,10 +7,11 @@ from types import SimpleNamespace
 import pytest
 
 from portal.config import get_settings
+from portal.domain.user import CurrentUser
+from portal.exceptions import FormError
 from portal.seed.catalog_structure import CATEGORIES, CLARIFICATIONS, PROFILE_FIELDS, SERVICES
 from portal.seed.importers import read_catalog_counts
-from portal.services.forms import FormError, resolved_fields, validate_fields
-from portal.services.profile import CurrentUser
+from portal.services.forms import resolved_fields, validate_fields
 
 
 def test_ten_categories():

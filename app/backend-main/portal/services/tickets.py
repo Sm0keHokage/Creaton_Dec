@@ -7,9 +7,12 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from portal.clock import utcnow
 from portal.config import get_settings
-from portal.integrations.itilium import ItiliumTicket, ItiliumTicketIn, get_itilium
-from portal.metrics import TICKETS_CREATED
+from portal.domain.itilium import ItiliumTicket, ItiliumTicketIn
+from portal.domain.user import CurrentUser
+from portal.exceptions import FormError, TicketError
+from portal.integrations.itilium.provider import get_itilium
 from portal.models import (
     FINAL_STATUSES,
     STATUS_LABELS,
@@ -21,15 +24,14 @@ from portal.models import (
     Service,
     Ticket,
     TicketStatusHistory,
-    utcnow,
 )
+from portal.observability.metrics import TICKETS_CREATED
 from portal.schemas.catalog import CategoryShort
 from portal.schemas.tickets import AttachmentOut, Stage, StatusHistoryItem, TicketOut, TicketShort
 from portal.search.holder import get_index
 from portal.services.catalog import favorite_ids, to_card, visible_for_bu
-from portal.services.forms import FormError, validate_fields
+from portal.services.forms import validate_fields
 from portal.services.notifications import notify, send_pending_push
-from portal.services.profile import CurrentUser
 from portal.services.stats import popularity_map
 
 log = logging.getLogger(__name__)
@@ -39,14 +41,6 @@ STATUS_GROUPS = {
     "waiting": WAITING_STATUSES,
     "closed": FINAL_STATUSES,
 }
-
-
-class TicketError(Exception):
-    def __init__(self, status_code: int, detail: str, errors: dict[str, str] | None = None):
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
-        self.errors = errors
 
 
 def stage(status: str) -> Stage:

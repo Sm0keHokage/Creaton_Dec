@@ -6,7 +6,9 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from portal.integrations.push import PushGone, PushTarget, send_push
+from portal.domain.push import PushTarget
+from portal.exceptions import PushGone
+from portal.integrations.push import send_push
 from portal.models import Notification, PushSubscription, UserSettings
 from portal.services.profile import DEFAULT_PREFS
 
