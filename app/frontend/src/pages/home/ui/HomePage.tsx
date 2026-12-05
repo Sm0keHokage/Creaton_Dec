@@ -206,10 +206,10 @@ export function HomePage() {
   const waiting = data.tickets.find((ticket) => ticket.waiting_for_user)
 
   return (
-    <div className="mx-auto flex w-full max-w-[1344px] flex-col gap-4 px-6 py-6 xl:pr-[var(--dock,12rem)]">
-      <p className="text-[30px] font-bold tracking-tight sm:text-[34px]">Добрый день, {givenName(me.fio)}</p>
+    <div className="mx-auto flex w-full max-w-[1344px] flex-col gap-4 px-6 pt-6 pb-28">
+      <p className="text-[32px] font-bold tracking-tight sm:text-[36px]">Добрый день, {givenName(me.fio)}</p>
 
-      <div className={showSide ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]' : ''}>
+      <div className={showSide ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]' : ''}>
         <div className="flex min-w-0 flex-col gap-4">
           <Hero
             hint={data.search_hint}
@@ -355,7 +355,7 @@ function Hero({
         )}
       </svg>
       <div className="relative">
-        <h1 className="text-[28px] font-bold tracking-tight xl:text-[34px]">Чем помочь?</h1>
+        <h1 className="text-[32px] font-bold tracking-tight xl:text-[38px]">Чем помочь?</h1>
         <form
           role="search"
           className="relative mt-5"
@@ -399,7 +399,7 @@ function Hero({
                       <CategoryGlyph id={item.service.category.code} className="size-4" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{item.service.name}</span>
+                      <span className="line-clamp-2 text-sm font-medium">{item.service.name}</span>
                       <span className="block truncate text-xs text-muted">
                         {item.service.category.name}
                         {item.matched_term ? <span className="text-brand"> · найдено по слову «{item.matched_term}»</span> : null}
@@ -449,9 +449,11 @@ function Hero({
 }
 
 function SideColumn({ cards, news, site }: { cards: SecondaryCard[]; news: HomeResponse['news']; site: string | null }) {
+  const order: Record<string, number> = { team: 0, recognition: 1, coffee: 2 }
+  const sorted = [...cards].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9))
   return (
     <div className="flex flex-col gap-4">
-      {cards.map((card) => {
+      {sorted.map((card) => {
         if (card.kind === 'recognition') return <RecognitionCard key={card.key} card={card} />
         if (card.kind === 'coffee') return <CoffeeCard key={card.key} card={card} />
         if (card.kind === 'team') return <TeamCard key={card.key} card={card} />
@@ -471,7 +473,7 @@ function CardHeader({ icon, title, tone = 'brand' }: { icon: ReactNode; title: s
   return (
     <div className="flex items-center gap-3">
       <span className={['grid size-9 place-items-center rounded-full', tones[tone]].join(' ')}>{icon}</span>
-      <h2 className="text-base font-bold">{title}</h2>
+      <h2 className="text-[18px] font-bold">{title}</h2>
     </div>
   )
 }
@@ -509,7 +511,11 @@ function CoffeeCard({ card }: { card: SecondaryCard }) {
       <CardHeader icon={<Coffee className="size-4" />} title={card.title} tone="orange" />
       <Link to={card.action?.url ?? routes.coffee} className="mt-3 flex items-center justify-between gap-3 rounded-card bg-[#FFF3E8] px-3 py-3">
         <span className="min-w-0">
-          <span className="block text-sm font-semibold text-[#8A3B12]">{card.text ?? 'Подбор раз в неделю'}</span>
+          <span className="block text-sm font-semibold text-[#8A3B12]">
+            {card.text && (card.text.startsWith('Ваша пара') || card.text.startsWith('Встреча'))
+              ? card.text
+              : 'Подбор раз в неделю'}
+          </span>
           {card.caption ? <span className="mt-0.5 block text-xs text-[#A16207]">{card.caption}</span> : null}
         </span>
         <ChevronRight className="size-4 shrink-0 text-[#B45309]" aria-hidden="true" />
@@ -523,9 +529,8 @@ function TeamCard({ card }: { card: SecondaryCard }) {
     <section className="rounded-panel bg-white p-4 shadow-card">
       <CardHeader icon={<Users className="size-4" />} title={card.title} />
       <p className="mt-0.5 text-xs text-muted">Видно руководителю</p>
-      <div className="mt-3 rounded-card bg-canvas px-3 py-3">
-        <p className="text-lg font-bold text-brand">{card.count ?? 0} благодарностей</p>
-        <p className="mt-0.5 text-xs text-muted">за квартал</p>
+      <div className="mt-3 rounded-card bg-[#EEF2FA] px-3 py-3">
+        <p className="text-sm font-semibold text-[#1F3A8A]">{card.count ?? 0} благодарностей за квартал</p>
       </div>
       {card.action?.url ? (
         <Link to={card.action.url} className="mt-3 inline-flex text-sm font-medium text-brand">
@@ -549,13 +554,19 @@ function NewsCard({ items, site }: { items: HomeResponse['news']; site: string |
   if (items.length === 0) return null
   return (
     <section className="rounded-panel bg-white p-4 shadow-card">
-      <h2 className="text-base font-bold">Новости</h2>
+      <h2 className="text-[22px] font-bold leading-tight">Новости</h2>
       <p className="mt-0.5 text-xs text-muted">Новости компании и площадки «{site ?? 'Азот'}»</p>
-      <ul className="mt-2">
-        {items.slice(0, 3).map((item) => (
-          <li key={item.id} className="border-b border-line/70 py-3 last:border-b-0">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className={['rounded-full px-2 py-0.5 font-medium', item.site ? 'bg-[#FFF3E8] text-[#9A3412]' : 'bg-brand-soft text-brand'].join(' ')}>
+      <ul className="mt-3 flex flex-col gap-2.5">
+        {items.slice(0, 3).map((item, index) => (
+          <li
+            key={item.id}
+            className={[
+              'rounded-card px-3 py-3',
+              index === 0 ? 'bg-[#EAF6F0]' : index === 1 ? 'bg-[#EEF2FA]' : 'bg-[#FFF8EE]',
+            ].join(' ')}
+          >
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className={['font-medium', item.site ? 'text-[#9A3412]' : 'text-brand'].join(' ')}>
                 {item.site ? `Площадка «${item.site}»` : 'Все площадки'}
               </span>
               <span className="text-muted">{shortDate(item.published_at)}</span>
@@ -621,7 +632,7 @@ function Favorites({
       className={['rounded-panel bg-white p-5 shadow-card', spotlight ? 'relative z-50 ring-4 ring-white' : ''].join(' ')}
     >
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-base font-bold">
+        <h2 className="flex items-center gap-2 text-[22px] font-bold leading-tight">
           Избранное
           <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">
             {items.length} из {favoriteLimit}
@@ -701,11 +712,9 @@ function Favorites({
               >
                 <Star className="size-4 fill-star" aria-hidden="true" />
               </button>
-              <img
-                src={categoryArt[service.category.code] ?? financeArt}
-                alt=""
-                className="size-10 object-contain"
-              />
+              <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand">
+                <CategoryGlyph id={service.category.code} className="size-4" />
+              </span>
               <span className="mt-3 line-clamp-3 text-left text-sm leading-tight font-medium" title={service.name}>
                 {service.name}
               </span>
@@ -730,7 +739,7 @@ function Frequent({ data }: { data: HomeResponse }) {
   const history = data.frequent.basis === 'history'
   return (
     <section className="rounded-panel bg-white p-5 shadow-card">
-      <h2 className="text-base font-bold">{history ? 'Частые запросы' : 'Популярное в подразделении'}</h2>
+      <h2 className="text-[22px] font-bold leading-tight">{history ? 'Частые запросы' : 'Популярное в подразделении'}</h2>
       <p className="mt-0.5 text-xs text-muted">{data.frequent.caption}</p>
       {data.frequent.items.length === 0 ? (
         <p className="mt-4 text-sm text-muted">Пока нет данных — покажем, что чаще заказывают коллеги.</p>
@@ -742,7 +751,7 @@ function Frequent({ data }: { data: HomeResponse }) {
                 <CategoryGlyph id={item.service.category.code} className="size-4" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{item.service.name}</span>
+                <span className="line-clamp-2 text-sm font-medium">{item.service.name}</span>
                 <span className="block text-xs text-muted">
                   {item.count > 0
                     ? `${timesLabel(item.count)}${item.last_at ? ` · последняя ${shortDate(item.last_at)}` : ''}`
@@ -772,7 +781,7 @@ function Tickets({ tickets, activeCount, waiting }: { tickets: TicketShort[]; ac
   return (
     <section className="rounded-panel bg-white p-5 shadow-card">
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-base font-bold">
+        <h2 className="flex items-center gap-2 text-[22px] font-bold leading-tight">
           Мои заявки
           {activeCount > 0 ? (
             <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">{activeLabel(activeCount)}</span>
@@ -818,7 +827,7 @@ function Tickets({ tickets, activeCount, waiting }: { tickets: TicketShort[]; ac
                 <FileText className="size-4" aria-hidden="true" />
               </span>
               <Link to={routes.ticket(String(ticket.id))} className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{ticket.title}</span>
+                <span className="line-clamp-2 text-sm font-medium">{ticket.title}</span>
                 <span className="mt-0.5 block text-xs text-muted">
                   № {ticket.number ?? ticket.id} · Этап {ticket.stage.index} из {ticket.stage.total} · {ticket.stage.label}
                 </span>
@@ -828,9 +837,7 @@ function Tickets({ tickets, activeCount, waiting }: { tickets: TicketShort[]; ac
                   'shrink-0 rounded-full px-2 py-1 text-[11px] font-medium',
                   ticket.waiting_for_user
                     ? 'bg-[#FDE3CE] text-[#9A3412]'
-                    : ticket.status === 'done'
-                      ? 'bg-brand-soft text-brand'
-                      : 'bg-[#E9F0FF] text-[#1E3A8A]',
+                    : 'bg-brand-soft text-brand',
                 ].join(' ')}
               >
                 {ticket.status_label}
@@ -859,7 +866,7 @@ function Categories({ categories }: { categories: Category[] }) {
   return (
     <section className="rounded-panel bg-white p-5 shadow-card">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-base font-bold">Категории услуг</h2>
+        <h2 className="text-[22px] font-bold leading-tight">Категории услуг</h2>
         <Link to={routes.catalog} className="inline-flex items-center gap-1 text-sm font-medium text-brand">
           Все услуги
           <ChevronRight className="size-4" aria-hidden="true" />

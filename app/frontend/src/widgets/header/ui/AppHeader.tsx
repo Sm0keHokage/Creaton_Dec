@@ -23,7 +23,6 @@ export function AppHeader() {
   const me = useSession((state) => state.me)
   const activeTickets = useSession((state) => state.activeTickets)
   const unread = useSession((state) => state.unread)
-  const logout = useSession((state) => state.logout)
   const onboardingStep = useSession((state) => state.onboardingStep)
   const parts = (me?.fio ?? '').split(' ').filter(Boolean)
   const initials = parts.slice(0, 2).map((part) => part[0] ?? '').join('')
@@ -102,7 +101,7 @@ export function AppHeader() {
         assistantHighlighted ? 'z-50' : 'z-40',
       ].join(' ')}
     >
-      <div className="mx-auto flex h-20 max-w-[1344px] items-center gap-6 px-6 xl:pr-[var(--dock,12rem)]">
+      <div className="mx-auto flex h-20 max-w-[1344px] items-center gap-6 px-6">
         <BrandMark />
 
         <nav className="hidden items-center gap-1 xl:flex" aria-label="Разделы портала">
@@ -134,7 +133,7 @@ export function AppHeader() {
           {me?.balance != null ? (
             <Link
               to={routes.grains}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-sm font-medium text-brand"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-sm font-medium whitespace-nowrap text-brand"
             >
               <Sprout className="size-4" aria-hidden="true" />
               {grainsLabel(me.balance)}
@@ -153,7 +152,7 @@ export function AppHeader() {
               setAssistantOpen(true)
             }}
             className={[
-              'inline-flex h-12 items-center gap-2 rounded-full bg-[#E9F0FF] pr-5 pl-1.5 text-sm font-medium text-[#1E3A8A]',
+              'inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-[#E9F0FF] pr-5 pl-1.5 text-sm font-medium whitespace-nowrap text-[#1E3A8A]',
               assistantHighlighted ? 'ring-4 ring-white' : assistantVisible ? 'ring-2 ring-[#C9D4F5]' : '',
             ].join(' ')}
           >
@@ -241,9 +240,6 @@ export function AppHeader() {
             <span className="text-sm font-medium whitespace-nowrap">{me?.fio}</span>
             <ChevronDown className="size-4 text-muted" aria-hidden="true" />
           </Link>
-          <button type="button" onClick={() => void logout()} className="h-10 rounded-control px-3 text-sm text-muted hover:bg-canvas hover:text-ink">
-            Выйти
-          </button>
         </div>
       </div>
     </header>
