@@ -36,6 +36,22 @@ log = logging.getLogger(__name__)
 
 PROFILE_FIELDS = ["fio", "phone", "department", "business_unit"]
 MAIN_MENU = BotButton(label="Главное меню", action="start")
+# Короткие реплики не ищем по каталогу: иначе «привет» получает «не нашёл услугу»
+GREETINGS = {
+    "привет",
+    "приветствую",
+    "здравствуйте",
+    "здравствуй",
+    "добрый день",
+    "добрый вечер",
+    "доброе утро",
+    "доброго дня",
+    "хай",
+    "hello",
+    "hi",
+}
+THANKS = {"спасибо", "благодарю", "спс", "thanks", "thank you"}
+BYE = {"пока", "до свидания", "до встречи", "bye"}
 FEEDBACK_BUTTONS = [
     BotButton(label="Это помогло", action="helped"),
     BotButton(label="Не помогло", action="not_helped"),
@@ -71,12 +87,43 @@ async def quick_buttons(session: AsyncSession) -> list[BotButton]:
     return [BotButton(label=n.title, node_id=n.id) for n in nodes]
 
 
+def first_name(user: CurrentUser) -> str:
+    parts = user.employee.fio.split()
+    return parts[1] if len(parts) > 1 else user.employee.fio
+
+
+async def smalltalk(session: AsyncSession, user: CurrentUser, text: str) -> BotReply | None:
+    """Приветствие, благодарность и прощание - без поиска по каталогу и без «не нашёл услугу»."""
+    normalized = normalize(text)
+    if normalized in GREETINGS:
+        return BotReply(
+            messages=[
+                BotMessage(
+                    text=f"{first_name(user)}, чем помочь? Напишите своими словами или выберите кнопку."
+                )
+            ],
+            buttons=await quick_buttons(session),
+        )
+    if normalized in THANKS:
+        return BotReply(
+            messages=[BotMessage(text="Пожалуйста! Если что-то ещё — пишите.")],
+            buttons=[MAIN_MENU],
+        )
+    if normalized in BYE:
+        return BotReply(
+            messages=[BotMessage(text="До связи! Если понадобится помощь — я здесь.")],
+            buttons=[MAIN_MENU],
+        )
+    return None
+
+
 async def start(session: AsyncSession, user: CurrentUser) -> BotReply:
     await log_event(session, user, "open")
     await session.commit()
-    first_name = user.employee.fio.split()[1] if len(user.employee.fio.split()) > 1 else user.employee.fio
     return BotReply(
-        messages=[BotMessage(text=f"{first_name}, чем помочь? Напишите своими словами или выберите кнопку.")],
+        messages=[
+            BotMessage(text=f"{first_name(user)}, чем помочь? Напишите своими словами или выберите кнопку.")
+        ],
         buttons=await quick_buttons(session),
     )
 
@@ -405,6 +452,10 @@ async def message(
     draft: dict[str, Any] | None,
 ) -> BotReply:
     await log_event(session, user, "message", {"length": len(text)})
+    small = await smalltalk(session, user, text)
+    if small is not None:
+        await session.commit()
+        return small
     request = AssistRequest(
         message=text,
         history=history,

@@ -198,3 +198,27 @@ async def test_gateway_values_get_field_types():
     client = _gateway([{"name": "Какая справка", "value": "ххх"}], question="Кто вас замещает?")
     result = await client.assist(AssistRequest("пособие на ребенка", [], []))
     assert result.kind == "free_form" and result.meta["attempts"] == 2
+
+
+class _EmptyResult:
+    def all(self):
+        return []
+
+
+class _FakeSession:
+    async def scalars(self, *args, **kwargs):
+        return _EmptyResult()
+
+
+async def test_smalltalk_does_not_search_catalog():
+    """«Привет» и «спасибо» - короткие реплики, а не запрос каталога."""
+    from types import SimpleNamespace
+
+    from portal.services.bot import smalltalk
+
+    user = SimpleNamespace(employee=SimpleNamespace(fio="Иванова Алина"))
+    greeting = await smalltalk(_FakeSession(), user, "Привет!")
+    assert greeting is not None and "Алина" in greeting.messages[0].text
+    thanks = await smalltalk(_FakeSession(), user, "Спасибо")
+    assert thanks is not None and "Пожалуйста" in thanks.messages[0].text
+    assert await smalltalk(_FakeSession(), user, "привет, не работает принтер") is None
