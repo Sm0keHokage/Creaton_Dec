@@ -41,6 +41,17 @@ import { CategoryGlyph } from './glyphs.tsx'
 const favoriteLimit = 8
 const categoriesOnHome = ['finance', 'access', 'systems', 'tech', 'hr', 'office']
 
+const chipNames: Record<string, string> = {
+  'Запуск роботов УУО МСФО': 'Робот УУО МСФО',
+  'ЭДО Диадок: дружба и маршрут для входящих': 'ЭДО Диадок',
+  'Продлить учётную запись подрядчику': 'Продлить учётку',
+  'Доступ к программе (информационной системе, 1С)': 'Доступ к 1С',
+}
+
+function chipLabel(name: string) {
+  return chipNames[name] ?? name.split(':')[0].split('(')[0].trim()
+}
+
 const categoryLabel: Record<string, string> = {
   finance: 'Финансы и ЭДО',
   access: 'Доступы и учётные записи',
@@ -210,7 +221,7 @@ export function HomePage() {
       <p className="text-[32px] font-bold tracking-tight sm:text-[36px]">Добрый день, {givenName(me.fio)}</p>
 
       <div className={showSide ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]' : ''}>
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-5">
           <Hero
             hint={data.search_hint}
             query={query}
@@ -253,7 +264,7 @@ export function HomePage() {
             />
           ))}
 
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="grid items-start gap-5 lg:grid-cols-2">
             <Favorites
               items={data.favorites}
               spotlight={currentStep?.target === 'favorites'}
@@ -265,7 +276,7 @@ export function HomePage() {
             <Frequent data={data} />
           </div>
 
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="grid items-start gap-5 lg:grid-cols-2">
             <Categories categories={data.categories} />
             <Tickets tickets={data.tickets} activeCount={activeTickets} waiting={waiting} />
           </div>
@@ -436,7 +447,7 @@ function Hero({
                 onClick={() => onChip(chip)}
                 className="h-8 max-w-[220px] truncate rounded-full bg-white/10 px-3 text-sm text-white/90 transition hover:bg-white/20"
               >
-                {chip}
+                {chipLabel(chip)}
               </button>
             ))}
           </div>
@@ -450,7 +461,7 @@ function SideColumn({ cards, news, site }: { cards: SecondaryCard[]; news: HomeR
   const order: Record<string, number> = { team: 0, recognition: 1, coffee: 2 }
   const sorted = [...cards].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9))
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {sorted.map((card) => {
         if (card.kind === 'recognition') return <RecognitionCard key={card.key} card={card} />
         if (card.kind === 'coffee') return <CoffeeCard key={card.key} card={card} />
@@ -653,7 +664,9 @@ function Favorites({
             to={routes.catalog}
             className="flex h-[116px] w-[122px] shrink-0 flex-col items-center justify-center gap-1 rounded-card border border-dashed border-[#C5D2CD] text-sm text-muted"
           >
-            <Plus className="size-4" aria-hidden="true" />
+            <span className="grid size-8 place-items-center rounded-full bg-canvas">
+              <Plus className="size-4" aria-hidden="true" />
+            </span>
             Добавить
           </Link>
           <p className="text-sm leading-relaxed text-muted">Нажмите на звезду у любой услуги в поиске или каталоге — она появится здесь.</p>
@@ -723,7 +736,9 @@ function Favorites({
               to={routes.catalog}
               className="flex h-[116px] flex-col items-center justify-center gap-1 rounded-card border border-dashed border-[#C5D2CD] text-sm text-muted"
             >
-              <Plus className="size-4" aria-hidden="true" />
+              <span className="grid size-8 place-items-center rounded-full bg-canvas">
+                <Plus className="size-4" aria-hidden="true" />
+              </span>
               Добавить
             </Link>
           ) : null}
