@@ -1,11 +1,18 @@
 """Схемы администрирования: категории, услуги, словарь синонимов, свободные заявки, отчёты."""
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, model_validator
 
+from portal.domain.user import PROFILE_KEYS
 from portal.schemas.common import ApiModel
+from portal.seed.catalog_structure import PROFILE_FIELDS
+
+PROFILE_NAMES = frozenset(f["name"] for f in PROFILE_FIELDS)
+# Граница или значение числового поля: число или год-макрос, который портал вычисляет сам
+YearMacro = Literal["$this_year", "$last_year"]
+NumberBound = StrictInt | StrictFloat | YearMacro
 
 # --- категории ---
 
@@ -72,6 +79,55 @@ class ServicePatch(BaseModel):
     is_active: bool | None = None
 
 
+class FormFieldIn(BaseModel):
+    """Поле form_schema. Те же ключи фронтенд получает в карточке услуги (FormField); лишние не запрещены."""
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    label: str = Field(min_length=1, max_length=255)
+    type: Literal["text", "textarea", "select", "number", "date", "file", "checkbox"]
+    required: StrictBool = False
+    options: list[str] | None = None
+    default: Any = None
+    placeholder: str | None = None
+    source: Literal["profile"] | None = None
+    profile_key: str | None = None
+    # только для type=number: границы и «только целое»
+    min: NumberBound | None = None
+    max: NumberBound | None = None
+    integer: StrictBool = False
+
+    @model_validator(mode="after")
+    def _rules(self) -> Self:
+        if self.type == "number":
+            self._number_rules()
+        elif self.min is not None or self.max is not None or self.integer:
+            raise ValueError("min, max и integer бывают только у числового поля")
+        if self.type == "select":
+            if not self.options:
+                raise ValueError("у списка нужны варианты options")
+            if self.default is not None and self.default not in self.options:
+                raise ValueError("значение по умолчанию должно быть среди options")
+        if self.source == "profile":
+            key = self.profile_key or self.name
+            if key not in PROFILE_KEYS:
+                raise ValueError(f"в профиле нет значения {key}")
+        elif self.name in PROFILE_NAMES:
+            raise ValueError(f"{self.name} подставляется из профиля: укажите source=profile")
+        return self
+
+    def _number_rules(self) -> None:
+        # Строка вместо числа в min/max/default ломает подачу заявки по услуге (сравнение str и float)
+        default = self.default
+        if default is not None and (isinstance(default, bool) or not isinstance(default, int | float)):
+            if default not in ("$this_year", "$last_year"):
+                raise ValueError("значение по умолчанию числового поля - число или $this_year/$last_year")
+        year = date.today().year
+        macros = {"$this_year": year, "$last_year": year - 1}
+        low, high = macros.get(self.min, self.min), macros.get(self.max, self.max)
+        if low is not None and high is not None and low > high:
+            raise ValueError("min больше max")
+
+
 class ServiceAdminOut(ApiModel):
     id: int
     code: str
@@ -115,11 +171,21 @@ class SynonymPatch(BaseModel):
 
 
 class SynonymOut(ApiModel):
-    id: int
+    id: int | None = Field(
+        description="Нет у синонимов из карточки услуги: их правят через PUT /admin/services/{id}/synonyms"
+    )
     term: str
     service_id: int | None
-    needs_clarification: bool
-    clarification_options: list[dict[str, Any]]
+    needs_clarification: bool = False
+    clarification_options: list[dict[str, Any]] = []
+    source: Literal["dictionary", "card"] = Field(
+        "dictionary",
+        description="dictionary - словарь 1-й линии, card - стартовые синонимы в карточке услуги",
+    )
+
+
+class CardSynonymsIn(BaseModel):
+    synonyms: list[str] = Field(max_length=300)
 
 
 # --- свободные заявки для 1-й линии ---
@@ -143,6 +209,7 @@ class ReclassifyIn(BaseModel):
 
 
 class EmptySearchRow(ApiModel):
+    source: str = Field(description="search - поиск портала, autoreply - письмо в поддержку (начало текста)")
     query: str
     example: str
     count: int
@@ -158,6 +225,9 @@ class PilotMetrics(ApiModel):
     empty_share: float
     searches_with_ticket: int
     search_to_ticket_share: float
+    search_sessions: int = Field(description="Поиски сотрудника с паузами не дольше SEARCH_SESSION_MINUTES")
+    sessions_with_ticket: int
+    session_to_ticket_share: float = Field(description="Доля поисковых сессий, завершённых заявкой (ТЗ 1.5)")
     search_fallbacks: int
     tickets: int
     tickets_by_source: dict[str, int]
@@ -166,6 +236,8 @@ class PilotMetrics(ApiModel):
     free_form_reclassified: int
     reclassified_share: float
     employees_active: int
-    bot_openers: int
-    bot_open_share: float
+    portal_users: int = Field(description="Пользователи портала за период: поиск, заявка или событие бота")
+    bot_openers: int = Field(description="Сотрудники с любым событием бота за период")
+    bot_open_share: float = Field(description="Доля открывших бота среди пользователей портала (8.3)")
+    bot_open_share_all: float = Field(description="Доля открывших бота среди всех активных сотрудников")
     bot_events: dict[str, int]

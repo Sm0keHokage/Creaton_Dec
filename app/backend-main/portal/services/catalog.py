@@ -1,7 +1,9 @@
 """Каталог: категории, услуги, фильтры, сортировка по популярности."""
 
+import logging
 from collections import defaultdict
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,8 +18,11 @@ from portal.schemas.catalog import (
     ServiceCard,
     ServiceDetail,
 )
+from portal.seed.catalog_structure import BUSINESS_UNITS
 from portal.services.forms import resolved_fields
 from portal.services.stats import popularity_map, requests_map
+
+log = logging.getLogger(__name__)
 
 SLA_FILTERS = {"1": (0, 1), "3": (0, 3), "more": (4, 10_000)}
 
@@ -36,15 +41,43 @@ def visible_for_bu(service: Service, business_unit: str) -> bool:
     return not service.business_units or business_unit in service.business_units
 
 
+def unavailable_reason(service: Service) -> str:
+    units = ", ".join(BUSINESS_UNITS.get(code, code) for code in service.business_units or [])
+    return (
+        f"Услуга оформляется только для бизнес-единиц: {units}. "
+        "Опишите задачу своими словами, и заявку направят по вашей бизнес-единице"
+    )
+
+
+# Сколько услуг помещается в «Избранное»
+FAVORITES_LIMIT = 8
+
+
 async def favorite_ids(session: AsyncSession, employee_id: int) -> set[int]:
+    """Услуги, видимые в «Избранном»: опубликованные и в пределах лимита, как в split_favorites.
+    Строка сверх лимита (услугу сняли и снова опубликовали) звёздочкой не помечается."""
     return set(
-        (await session.scalars(select(Favorite.service_id).where(Favorite.employee_id == employee_id))).all()
+        (
+            await session.scalars(
+                select(Favorite.service_id)
+                .join(Service, Service.id == Favorite.service_id)
+                .where(Favorite.employee_id == employee_id, Service.is_active.is_(True))
+                .order_by(Favorite.position, Favorite.created_at)
+                .limit(FAVORITES_LIMIT)
+            )
+        ).all()
     )
 
 
 def to_card(
-    service: Service, popularity: dict[int, float], favorites: set[int], is_top: bool = False
+    service: Service,
+    popularity: dict[int, float],
+    favorites: set[int],
+    is_top: bool = False,
+    *,
+    business_unit: str | None = None,
 ) -> ServiceCard:
+    """Без business_unit (бизнес-единица сотрудника) карточка помечается доступной."""
     return ServiceCard(
         id=service.id,
         code=service.code,
@@ -61,6 +94,8 @@ def to_card(
         is_favorite=service.id in favorites,
         popularity=popularity.get(service.id, 0.0),
         is_top=is_top,
+        business_units=service.business_units,
+        available=business_unit is None or visible_for_bu(service, business_unit),
     )
 
 
@@ -142,7 +177,10 @@ async def category_services(
     return CategoryServices(
         category=category_out,
         total=len(filtered),
-        items=[to_card(s, popularity, favorites, s.id in top_ids) for s in filtered],
+        items=[
+            to_card(s, popularity, favorites, s.id in top_ids, business_unit=user.employee.business_unit)
+            for s in filtered
+        ],
         breadcrumbs=[
             {"title": "Каталог", "path": "/catalog"},
             {"title": category.name, "category_id": category.id},
@@ -150,15 +188,26 @@ async def category_services(
     )
 
 
+def form_fields(service: Service, user: CurrentUser) -> list[FormField]:
+    fields = []
+    for item in resolved_fields(service.form_schema or {}, user):
+        try:
+            fields.append(FormField.model_validate(item))
+        except ValidationError as exc:
+            # Битое поле, сохранённое до проверки в админке, не должно ронять карточку услуги
+            log.warning("service %s: bad form field %s: %s", service.code, item.get("name"), exc)
+    return fields
+
+
 async def service_detail(session: AsyncSession, user: CurrentUser, service: Service) -> ServiceDetail:
     popularity = await popularity_map(session)
     favorites = await favorite_ids(session, user.id)
-    card = to_card(service, popularity, favorites)
+    card = to_card(service, popularity, favorites, business_unit=user.employee.business_unit)
     return ServiceDetail(
         **card.model_dump(),
         description=service.description,
-        business_units=service.business_units,
-        form=[FormField(**f) for f in resolved_fields(service.form_schema or {}, user)],
+        unavailable_reason=None if card.available else unavailable_reason(service),
+        form=form_fields(service, user),
         breadcrumbs=[
             {"title": "Каталог", "path": "/catalog"},
             {"title": service.category.name, "category_id": service.category_id},

@@ -97,7 +97,17 @@ def select(
 
 
 def number(name: str, label: str, default: Any = None, required: bool = True, **extra: Any) -> dict[str, Any]:
-    return {"name": name, "label": label, "type": "number", "required": required, "default": default, **extra}
+    # Числа в формах - количества, год, оценка: целые от 1, если не указано иное
+    return {
+        "name": name,
+        "label": label,
+        "type": "number",
+        "required": required,
+        "default": default,
+        "min": 1,
+        "integer": True,
+        **extra,
+    }
 
 
 def date(name: str, label: str, required: bool = True, **extra: Any) -> dict[str, Any]:
@@ -733,7 +743,7 @@ SERVICES: list[dict[str, Any]] = [
         "keywords": ["справка", "доходы", "налог"],
         "examples": ["нужна справка 2-НДФЛ за прошлый год"],
         "form": form(
-            number("year", "Год", default="$last_year"),
+            number("year", "Год", default="$last_year", min=2000, max="$this_year"),
             number("copies", "Количество экземпляров", default=1),
             select(
                 "delivery",
@@ -1229,7 +1239,7 @@ SERVICES: list[dict[str, Any]] = [
         "synonyms": ["изменить оценку"],
         "keywords": ["оценка", "заявка"],
         "examples": [],
-        "form": form(text("ticket", "Номер заявки"), number("rating", "Новая оценка (1-5)"), COMMENT),
+        "form": form(text("ticket", "Номер заявки"), number("rating", "Новая оценка (1-5)", max=5), COMMENT),
         "legacy": ["Корректировка оценки"],
     },
     # Ухожу в отпуск

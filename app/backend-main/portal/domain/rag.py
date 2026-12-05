@@ -30,6 +30,8 @@ class AssistRequest:
     auto_fields: list[str]
     # текущий черновик заявки, если ассистент уже выбрал услугу и ждёт поле
     draft: dict[str, Any] | None = None
+    # код бизнес-единицы сотрудника: услуги с другими business_units ассистент не предлагает
+    business_unit: str | None = None
 
 
 @dataclass

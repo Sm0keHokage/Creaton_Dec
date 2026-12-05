@@ -2,7 +2,7 @@ from typing import Any
 
 from portal.domain.rag import AssistCandidate, AssistRequest, AssistResult, KbArticle
 from portal.domain.search import Hit
-from portal.integrations.rag.parsing import extract_values
+from portal.integrations.rag.parsing import extract_values, field_question, parse_answer
 from portal.search.index import SearchIndex
 
 
@@ -61,7 +61,17 @@ class StubRagClient:
             candidate = self.candidates.get(int(draft["service_id"]))
             if candidate is not None:
                 values = dict(draft.get("fields") or {})
-                values[draft["awaiting_field"]] = text
+                name = draft["awaiting_field"]
+                field_def = next((f for f in candidate.form_fields if f["name"] == name), None)
+                if field_def is not None:
+                    try:
+                        values[name] = parse_answer(field_def, text)
+                    except ValueError as exc:
+                        # Ответ не подходит к типу поля: спрашиваем то же поле ещё раз
+                        values.pop(name, None)
+                        values, missing = self._fill(candidate, "", values, request.auto_fields)
+                        missing = [name, *(m for m in missing if m != name)]
+                        return self._service_result(candidate, values, missing, error=str(exc))
                 values, missing = self._fill(candidate, "", values, request.auto_fields)
                 return self._service_result(candidate, values, missing)
 
@@ -88,16 +98,17 @@ class StubRagClient:
 
     @staticmethod
     def _service_result(
-        candidate: AssistCandidate, values: dict[str, Any], missing: list[str]
+        candidate: AssistCandidate, values: dict[str, Any], missing: list[str], error: str | None = None
     ) -> AssistResult:
         if missing:
             field_def = next(f for f in candidate.form_fields if f["name"] == missing[0])
+            question = field_question(field_def)
             return AssistResult(
                 kind="clarify",
                 service_id=candidate.service_id,
                 fields=values,
                 missing_fields=missing,
                 awaiting_field=missing[0],
-                question=f"Уточните, пожалуйста: {field_def.get('label', missing[0]).lower()}",
+                question=f"{error}. {question}" if error else question,
             )
         return AssistResult(kind="service", service_id=candidate.service_id, fields=values)

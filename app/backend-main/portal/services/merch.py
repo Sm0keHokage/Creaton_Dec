@@ -1,5 +1,9 @@
 """Магазин мерча."""
 
+import asyncio
+import json
+from pathlib import Path
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,6 +68,42 @@ def order_out(
         created_at=order.created_at,
         updated_at=order.updated_at,
     )
+
+
+async def import_merch(
+    session: AsyncSession, path: Path, set_stock: bool = False
+) -> tuple[dict[str, MerchItem], dict]:
+    """Товары из файла по коду: название, описание, цена, размеры, видимость.
+
+    Остаток задаётся только новым товарам или при set_stock: иначе пересчитанный заказами остаток
+    перезаписался бы. Заказы, гранулы и благодарности не трогаются. Коммит делает вызывающий код.
+    """
+    specs = json.loads(await asyncio.to_thread(path.read_text, encoding="utf-8"))
+    items = {i.code: i for i in (await session.scalars(select(MerchItem))).all()}
+    report = {"created": 0, "updated": 0, "unchanged": 0}
+    for spec in specs:
+        values = {
+            "name": spec["name"],
+            "description": spec.get("description"),
+            "price": int(spec["price"]),
+            "sizes": list(spec.get("sizes") or []),
+            "is_active": bool(spec.get("is_active", True)),
+        }
+        row = items.get(spec["code"])
+        if row is None:
+            row = MerchItem(code=spec["code"], stock=int(spec.get("stock", 0)), **values)
+            session.add(row)
+            items[row.code] = row
+            report["created"] += 1
+            continue
+        if set_stock and "stock" in spec:
+            values["stock"] = int(spec["stock"])
+        changed = {k: v for k, v in values.items() if getattr(row, k) != v}
+        for key, value in changed.items():
+            setattr(row, key, value)
+        report["updated" if changed else "unchanged"] += 1
+    await session.flush()
+    return items, report
 
 
 async def list_items(session: AsyncSession, limit: int, offset: int) -> tuple[list[MerchItem], int]:

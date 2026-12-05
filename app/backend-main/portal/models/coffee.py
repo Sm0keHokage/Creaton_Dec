@@ -56,6 +56,8 @@ class CoffeePair(Base):
     proposed_by: Mapped[int | None] = mapped_column(ForeignKey("employee.id", ondelete="SET NULL"))
     met_a: Mapped[bool | None]
     met_b: Mapped[bool | None]
+    # Когда участникам ушёл вопрос «Встреча состоялась?»; новое время встречи сбрасывает
+    met_asked_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), default=utcnow, onupdate=utcnow)
 

@@ -41,9 +41,12 @@ function messageFrom(status: number, body: unknown) {
 
 function fieldErrorsFrom(body: unknown) {
   if (!body || typeof body !== 'object') return null
+  // Бэкенд отдаёт ошибки полей на верхнем уровне: {detail, errors}. detail.errors - старый формат
   const detail = (body as { detail?: unknown }).detail
-  if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return null
-  const errors = (detail as { errors?: unknown }).errors
+  let errors = (body as { errors?: unknown }).errors
+  if (!errors && detail && typeof detail === 'object' && !Array.isArray(detail)) {
+    errors = (detail as { errors?: unknown }).errors
+  }
   if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return null
   const fields: Record<string, string> = {}
   for (const [key, value] of Object.entries(errors)) {

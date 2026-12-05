@@ -32,6 +32,7 @@ class HttpRagClient:
                 "history": request.history,
                 "auto_fields": request.auto_fields,
                 "draft": request.draft,
+                "business_unit": request.business_unit,
             },
         )
         response.raise_for_status()

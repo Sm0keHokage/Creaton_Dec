@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.clock import utcnow
@@ -42,10 +42,20 @@ def leader_out(status: LeaderStatus) -> LeaderStatusOut:
 
 
 async def team_members(session: AsyncSession, manager: CurrentUser) -> list[Employee]:
-    """Команда руководителя: прямые подчинённые и его подразделение по оргструктуре."""
+    """Команда руководителя: прямые подчинённые и сотрудники его подразделения, которые подчиняются ему
+    по цепочке. Начальник и коллеги со своими ветками в команду не попадают."""
     conditions = [Employee.manager_id == manager.id]
     if manager.employee.department_id is not None:
-        conditions.append(Employee.department_id == manager.employee.department_id)
+        # UNION, а не UNION ALL: рекурсия остановится и на зацикленных manager_id из оргструктуры
+        subtree = select(Employee.id).where(Employee.manager_id == manager.id).cte("subtree", recursive=True)
+        parent = subtree.alias()
+        subtree = subtree.union(select(Employee.id).join(parent, Employee.manager_id == parent.c.id))
+        conditions.append(
+            and_(
+                Employee.department_id == manager.employee.department_id,
+                Employee.id.in_(select(subtree.c.id)),
+            )
+        )
     rows = (
         await session.scalars(
             select(Employee)
@@ -54,6 +64,11 @@ async def team_members(session: AsyncSession, manager: CurrentUser) -> list[Empl
         )
     ).all()
     return list(rows)
+
+
+def contribution_missing(thanks: Thanks) -> bool:
+    """«Вклад не описан»: отметка HR или слишком короткое описание после правок."""
+    return thanks.contribution_missing or len(thanks.text.strip()) < get_settings().thanks_min_chars
 
 
 def require_manager(user: CurrentUser) -> None:
@@ -132,10 +147,7 @@ async def dashboard(session: AsyncSession, manager: CurrentUser, quarter: str | 
     items = []
     for t in thanks:
         base = to_out(t, people, manager.id).model_dump()
-        # «Вклад не описан»: отметка HR или слишком короткое описание после правок
-        base["contribution_missing"] = (
-            t.contribution_missing or len(t.text.strip()) < get_settings().thanks_min_chars
-        )
+        base["contribution_missing"] = contribution_missing(t)
         items.append(TeamThanksOut(**base, excluded_from_leaders=t.excluded_from_leaders))
 
     nominations = (
@@ -184,6 +196,13 @@ async def _team_thanks_item(session: AsyncSession, manager: CurrentUser, thanks_
 
 async def request_clarification(session: AsyncSession, manager: CurrentUser, thanks_id: int) -> Thanks:
     thanks = await _team_thanks_item(session, manager, thanks_id)
+    # Правка уточнённой благодарности снова уходит HR, а выданную уже не вернуть: гранулы начислены
+    if thanks.status != "approved":
+        raise RecognitionError(409, "Благодарность уже выдана по итогам квартала, уточнение не запросить")
+    if not contribution_missing(thanks):
+        raise RecognitionError(
+            409, "Уточнение запрашивают только для благодарностей с отметкой «Вклад не описан»"
+        )
     thanks.clarification_requested = True
     notification = await notify(
         session,
@@ -229,21 +248,37 @@ async def nominate(
     approver_id = manager.employee.manager_id
     if approver_id is None:
         raise RecognitionError(400, "Нет вышестоящего руководителя для утверждения")
+    if any(e == approver_id for e, _ in nominations):
+        raise RecognitionError(422, "Нельзя выдвинуть руководителя, который утверждает выбор")
     member_ids = {m.id for m in await team_members(session, manager)}
     unknown = [e for e, _ in nominations if e not in member_ids]
     if unknown:
         raise RecognitionError(422, "Лидером можно выбрать только сотрудника своей команды")
+    # Отправки руководителя идут по очереди: FOR UPDATE по выбору не держит ничего, пока строк
+    # квартала нет, и две вкладки (или двойной клик) записали бы 6 лидеров вместо 3
+    await session.execute(select(Employee.id).where(Employee.id == manager.id).with_for_update())
     existing = (
         await session.scalars(
-            select(LeaderNomination).where(
-                LeaderNomination.manager_id == manager.id, LeaderNomination.quarter == quarter
-            )
+            select(LeaderNomination)
+            .where(LeaderNomination.manager_id == manager.id, LeaderNomination.quarter == quarter)
+            .with_for_update()
         )
     ).all()
-    if any(n.status == "approved" for n in existing):
+    # Утверждённые остаются, новая отправка заменяет только неутверждённый выбор
+    approved_ids = {n.employee_id for n in existing if n.status == "approved"}
+    if len(approved_ids) >= settings.leaders_per_quarter:
         raise RecognitionError(409, "Лидеры этого квартала уже утверждены")
+    if any(e in approved_ids for e, _ in nominations):
+        raise RecognitionError(422, "Сотрудник уже утверждён лидером этого квартала")
+    if len(approved_ids) + len(nominations) > settings.leaders_per_quarter:
+        raise RecognitionError(
+            422,
+            f"Утверждено {len(approved_ids)}, можно предложить ещё не больше "
+            f"{settings.leaders_per_quarter - len(approved_ids)}",
+        )
     for row in existing:
-        await session.delete(row)
+        if row.status != "approved":
+            await session.delete(row)
     rows = [
         LeaderNomination(
             quarter=quarter,
@@ -262,7 +297,7 @@ async def nominate(
         "leaders",
         f"Выбор лидеров на утверждение: {quarter_label(quarter)}",
         f"{manager.employee.fio} предлагает {len(rows)} сотр.",
-        url="/approvals/leaders",
+        url="/team/leaders",
     )
     await session.commit()
     await send_pending_push(session, [notification])
@@ -292,6 +327,8 @@ async def decide(
     row = await session.get(LeaderNomination, nomination_id, with_for_update=True)
     if row is None or row.approver_id != approver.id:
         raise RecognitionError(404, "Выбор лидера не найден")
+    if row.employee_id == approver.id:
+        raise RecognitionError(403, "Нельзя утверждать собственную кандидатуру")
     if row.status != "sent":
         raise RecognitionError(409, "Решение уже принято")
     row.status = "approved" if decision == "approve" else "returned"
@@ -352,6 +389,7 @@ async def year_candidates(session: AsyncSession, approver: CurrentUser, year: in
         await session.scalars(
             select(LeaderNomination).where(
                 LeaderNomination.approver_id == approver.id,
+                LeaderNomination.employee_id != approver.id,
                 LeaderNomination.status == "approved",
                 LeaderNomination.quarter.like(f"{year}-Q%"),
             )

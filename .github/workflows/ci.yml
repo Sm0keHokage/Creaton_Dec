@@ -42,6 +42,8 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://portal:portal@localhost:5432/portal
       REDIS_URL: redis://localhost:6379/0
       INSTALL_DEV: "true"
+      # API-тесты без базы падают, а не пропускаются
+      REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

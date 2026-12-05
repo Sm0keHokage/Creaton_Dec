@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from portal.schemas.common import ApiModel
 from portal.schemas.recognition import EmployeeShort
@@ -56,7 +56,10 @@ class CoffeeCurrent(ApiModel):
 
 
 class ProposeTimeIn(BaseModel):
-    meeting_at: datetime
+    # Без часового пояса время неоднозначно для участников из разных городов: такое значение - 422
+    meeting_at: AwareDatetime = Field(
+        description="Время с часовым поясом (ISO 8601), например 2026-12-10T12:00:00+05:00"
+    )
 
 
 class MetIn(BaseModel):

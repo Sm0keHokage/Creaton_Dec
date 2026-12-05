@@ -14,7 +14,8 @@ x-backend-env: &backend-env
   DATABASE_URL: postgresql+asyncpg://${PORTAL_DB_USER:-portal}:${PORTAL_DB_PASSWORD:-portal}@portal-db:5432/${PORTAL_DB_NAME:-portal}
   REDIS_URL: redis://redis:6379/0
   SECRET_KEY: ${SECRET_KEY:-change-me}
-  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-internal}
+  # Без двоеточия: пустой ключ из .env доходит до контейнера и закрывает внутренние вызовы (401)
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY-change-me-internal}
   AUTH_MODE: ${AUTH_MODE:-demo}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
   CORS_ORIGINS: ${SITE_URL:-http://localhost:8080}
@@ -31,7 +32,25 @@ x-backend-env: &backend-env
   VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
   VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:portal@example.local}
+  # Почта: stub - письма только в лог
+  MAIL_MODE: ${MAIL_MODE:-stub}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-portal@example.local}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  SMTP_SSL: ${SMTP_SSL:-false}
+  SMTP_CA_FILE: ${SMTP_CA_FILE:-}
+  # Признание: основания ручного начисления и уровень «департамента» в оргструктуре
+  MANUAL_GRANT_REASONS: ${MANUAL_GRANT_REASONS:-Наставничество;Рационализаторское предложение;Победа в профессиональном конкурсе;Участие в корпоративной волонтёрской акции;Особое достижение по решению руководства}
+  THANKS_DEPARTMENT_LEVEL: ${THANKS_DEPARTMENT_LEVEL:-1}
+  SEARCH_SESSION_MINUTES: ${SEARCH_SESSION_MINUTES:-30}
   UPLOAD_DIR: /data/uploads
+  # Вложения без заявки: квота на сотрудника и срок хранения в часах
+  UPLOAD_PENDING_MAX_FILES: ${UPLOAD_PENDING_MAX_FILES:-20}
+  UPLOAD_PENDING_MAX_MB: ${UPLOAD_PENDING_MAX_MB:-100}
+  UPLOAD_ORPHAN_HOURS: ${UPLOAD_ORPHAN_HOURS:-192}
   LOG_JSON: "true"
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
 

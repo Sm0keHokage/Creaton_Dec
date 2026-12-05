@@ -18,6 +18,7 @@ from portal.models import (
     THANKS_STATUSES,
     AuditLog,
     CoffeePair,
+    Department,
     Employee,
     GrainLedger,
     Thanks,
@@ -57,15 +58,6 @@ FLAG_LABELS = {
 TEMPLATES = [
     "Спасибо за помощь в работе, всё было сделано быстро и качественно, приятно работать с таким коллегой",
     "Благодарю за отличную работу и оперативность, коллега всегда готов помочь и решить любой вопрос",
-]
-
-# Основания ручного начисления по регламенту HR - примерный список до утверждения регламента
-MANUAL_REASONS = [
-    "Наставничество",
-    "Рационализаторское предложение",
-    "Победа в профессиональном конкурсе",
-    "Участие в корпоративной волонтёрской акции",
-    "Особое достижение по решению руководства",
 ]
 
 
@@ -110,8 +102,35 @@ def employee_short(e: Employee) -> EmployeeShort:
     )
 
 
-def same_department(sender: Employee, recipient: Employee) -> bool:
-    return sender.department_id is not None and sender.department_id == recipient.department_id
+def department_roots(parents: dict[int, int | None], level: int) -> dict[int, int]:
+    """Подразделение -> его департамент: предок на уровне level от корня оргструктуры.
+    Подразделение выше этого уровня само считается департаментом."""
+    result = {}
+    for dept_id in parents:
+        path, seen = [dept_id], {dept_id}
+        parent = parents[dept_id]
+        while parent is not None and parent in parents and parent not in seen:
+            path.append(parent)
+            seen.add(parent)
+            parent = parents[parent]
+        path.reverse()
+        result[dept_id] = path[min(level, len(path) - 1)]
+    return result
+
+
+async def department_map(session: AsyncSession) -> dict[int, int]:
+    rows = (await session.execute(select(Department.id, Department.parent_id))).all()
+    return department_roots({r.id: r.parent_id for r in rows}, get_settings().thanks_department_level)
+
+
+def same_department(sender: Employee, recipient: Employee, departments: dict[int, int] | None = None) -> bool:
+    """Без карты департаментов сравниваются сами подразделения."""
+    if sender.department_id is None or recipient.department_id is None:
+        return False
+    departments = departments or {}
+    return departments.get(sender.department_id, sender.department_id) == departments.get(
+        recipient.department_id, recipient.department_id
+    )
 
 
 def is_direct_manager(sender: Employee, recipient: Employee) -> bool:
@@ -124,11 +143,13 @@ def allowed_reasons(sender: Employee, recipient: Employee) -> list[ReasonOut]:
     return [ReasonOut(code=k, label=v) for k, v in REASONS.items()]
 
 
-def blocked_message(sender: Employee, recipient: Employee) -> str | None:
+def blocked_message(
+    sender: Employee, recipient: Employee, departments: dict[int, int] | None = None
+) -> str | None:
     """Внутри департамента благодарность засчитывается, только если её пишет непосредственный руководитель."""
     if sender.id == recipient.id:
         return "Нельзя поблагодарить себя"
-    if same_department(sender, recipient) and not is_direct_manager(sender, recipient):
+    if same_department(sender, recipient, departments) and not is_direct_manager(sender, recipient):
         return SAME_DEPARTMENT_MESSAGE
     return None
 
@@ -189,7 +210,7 @@ async def check_thanks(
 
     sender = user.employee
     reasons = allowed_reasons(sender, recipient)
-    blocked = blocked_message(sender, recipient)
+    blocked = blocked_message(sender, recipient, await department_map(session))
     if reason is not None and reason not in {r.code for r in reasons}:
         errors["reason"] = (
             "Руководителю доступно одно основание"
@@ -335,28 +356,46 @@ async def update_thanks(
     session: AsyncSession, user: CurrentUser, thanks_id: int, reason: str | None, text_value: str
 ) -> Thanks:
     """Отправитель правит благодарность после возврата HR или запроса уточнения руководителем."""
-    thanks = await session.get(Thanks, thanks_id)
+    thanks = await session.get(Thanks, thanks_id, with_for_update=True)
     if thanks is None or thanks.sender_id != user.id:
         raise RecognitionError(404, "Благодарность не найдена")
-    if not (thanks.status == "returned" or thanks.clarification_requested):
+    if not editable(thanks):
         raise RecognitionError(400, "Благодарность можно изменить только после возврата на уточнение")
     new_reason = reason or thanks.reason
     check = await check_thanks(session, user, thanks.recipient_id, new_reason, text_value)
+    # Возвращённая HR благодарность отправляется заново, поэтому правило департамента проверяется снова
+    if thanks.status == "returned" and check.blocked:
+        raise RecognitionError(400, check.blocked)
     if check.errors:
         raise RecognitionError(422, "Проверьте форму", check.errors)
+    session.add(
+        AuditLog(
+            actor_id=user.id,
+            action="thanks_edit",
+            entity="thanks",
+            entity_id=str(thanks.id),
+            data={"status_before": thanks.status, "reason": thanks.reason, "text": thanks.text},
+        )
+    )
     thanks.reason = new_reason
     thanks.text = text_value.strip()
     thanks.contribution_missing = False
     thanks.clarification_requested = False
-    if thanks.status == "returned":
-        thanks.status = "pending"
-        thanks.flags = await compute_flags(session, thanks)
+    # Новый текст снова проверяет HR, в том числе у уже согласованной благодарности
+    thanks.status = "pending"
+    thanks.flags = await compute_flags(session, thanks)
+    await _flag_counterpart(session, thanks)
     await session.commit()
     return thanks
 
 
+def editable(thanks: Thanks) -> bool:
+    # Выданную по итогам квартала благодарность не правят: гранулы уже начислены
+    return thanks.status == "returned" or (thanks.clarification_requested and thanks.status == "approved")
+
+
 def can_edit(thanks: Thanks, user_id: int) -> bool:
-    return thanks.sender_id == user_id and (thanks.status == "returned" or thanks.clarification_requested)
+    return thanks.sender_id == user_id and editable(thanks)
 
 
 def to_out(thanks: Thanks, people: dict[int, Employee], viewer_id: int) -> ThanksOut:
@@ -390,6 +429,7 @@ async def to_out_list(session: AsyncSession, rows: list[Thanks], viewer_id: int)
 
 async def to_hr_list(session: AsyncSession, rows: list[Thanks], viewer_id: int) -> list[HrThanksOut]:
     people = await employees_map(session, {r.sender_id for r in rows} | {r.recipient_id for r in rows})
+    departments = await department_map(session) if rows else {}
     result = []
     for r in rows:
         base = to_out(r, people, viewer_id).model_dump()
@@ -399,7 +439,7 @@ async def to_hr_list(session: AsyncSession, rows: list[Thanks], viewer_id: int) 
             HrThanksOut(
                 **base,
                 flags=r.flags or [],
-                same_department=same_department(sender, recipient),
+                same_department=same_department(sender, recipient, departments),
                 sender_is_manager=is_direct_manager(sender, recipient),
             )
         )
@@ -529,7 +569,7 @@ async def manual_grant(
     session: AsyncSession, hr: CurrentUser, employee_id: int, amount: int, reason: str, comment: str | None
 ) -> GrainLedger:
     settings = get_settings()
-    if reason not in MANUAL_REASONS:
+    if reason not in settings.manual_grant_reason_list:
         raise RecognitionError(422, "Основание не из регламента", {"reason": "Выберите основание из списка"})
     if amount > settings.manual_grant_max:
         raise RecognitionError(
@@ -573,11 +613,14 @@ async def manual_journal(session: AsyncSession, limit: int, offset: int) -> tupl
 # --- итоги квартала ---
 
 
-async def release_quarter(session: AsyncSession, quarter: str | None = None) -> dict:
+async def release_quarter(
+    session: AsyncSession, quarter: str | None = None, actor_id: int | None = None
+) -> dict:
     """Согласованные благодарности выдаются получателям, гранулы начисляются, получатели получают уведомление.
 
     Без quarter - все прошедшие кварталы. Повторный запуск не начисляет гранулы второй раз:
     статус уже released, а начисление за благодарность защищено уникальным индексом.
+    actor_id - администратор HR при ручном закрытии: оно пишется в журнал.
     """
     settings = get_settings()
     condition = Thanks.quarter == quarter if quarter else Thanks.quarter < current_quarter()
@@ -618,6 +661,21 @@ async def release_quarter(session: AsyncSession, quarter: str | None = None) -> 
                 f"Начислено {count * settings.grains_per_thanks} гранул",
                 url="/me",
                 payload={"count": count},
+            )
+        )
+    if actor_id is not None:
+        session.add(
+            AuditLog(
+                actor_id=actor_id,
+                action="quarter_close",
+                entity="quarter",
+                entity_id=quarter,
+                data={
+                    "released": len(rows),
+                    "credited": credited,
+                    "recipients": len(per_recipient),
+                    "early": quarter == current_quarter(),
+                },
             )
         )
     await session.commit()

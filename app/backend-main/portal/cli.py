@@ -7,8 +7,11 @@ import-catalog     только каталог из data/catalog/catalog_2025.xl
 import-employees   только оргструктура из OrgSource (CSV)
 popularity         пересчёт популярности
 sync-tickets       забрать изменения статусов из Итилиума
+cleanup-attachments  удалить вложения, не прикреплённые к заявке за UPLOAD_ORPHAN_HOURS
 close-quarter [--quarter 2026-Q4]  итоги квартала: выдать согласованные благодарности
+import-merch [--set-stock]  товары мерча из data/merch/merch.json; остаток - только новым или с --set-stock
 coffee-match       подобрать пары для кофе-встреч
+coffee-followup    вопрос «Встреча состоялась?» участникам прошедших встреч
 sync-reference     оргструктура, каталог и дерево Помощника из data/ (заявки не трогаются)
 assistant-check "текст"  вопрос Помощнику через текущий режим (gateway / http / stub)
 export-openapi     записать openapi.json
@@ -93,7 +96,7 @@ async def assistant_check(text: str) -> dict:
     settings = get_settings()
     request = AssistRequest(message=text, history=[], auto_fields=PROFILE_FIELDS)
     async with session_factory()() as session:
-        index, candidates, kb = await get_index(session), await _candidates(session), await _kb(session)
+        index, candidates, kb = await get_index(session), await _candidates(session, None), await _kb(session)
         gateway = get_gateway()
         if gateway is None:
             result = await StubRagClient(index, candidates, kb, settings.search_empty_threshold).assist(
@@ -142,9 +145,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("import-employees")
     sub.add_parser("popularity")
     sub.add_parser("sync-tickets")
+    sub.add_parser("cleanup-attachments")
     close_parser = sub.add_parser("close-quarter")
     close_parser.add_argument("--quarter", default=None)
+    merch_parser = sub.add_parser("import-merch")
+    merch_parser.add_argument("--set-stock", action="store_true", help="перезаписать остатки из файла")
     sub.add_parser("coffee-match")
+    sub.add_parser("coffee-followup")
     sub.add_parser("sync-reference")
     check_parser = sub.add_parser("assistant-check")
     check_parser.add_argument("text")
@@ -195,6 +202,16 @@ def main(argv: list[str] | None = None) -> int:
                 return await release_quarter(session, args.quarter)
 
         _print(asyncio.run(_run_async(run())))
+    elif args.command == "import-merch":
+        from portal.services.merch import import_merch
+
+        async def run():
+            async with session_factory()() as session:
+                _, report = await import_merch(session, settings.merch_catalog, set_stock=args.set_stock)
+                await session.commit()
+                return report
+
+        _print(asyncio.run(_run_async(run())))
     elif args.command == "sync-reference":
         _print(asyncio.run(_run_async(sync_reference())))
     elif args.command == "assistant-check":
@@ -203,10 +220,18 @@ def main(argv: list[str] | None = None) -> int:
         from portal.jobs.scheduler import coffee_match
 
         _print(asyncio.run(_run_async(coffee_match())))
+    elif args.command == "coffee-followup":
+        from portal.jobs.scheduler import coffee_followup
+
+        _print(asyncio.run(_run_async(coffee_followup())))
     elif args.command == "sync-tickets":
         from portal.jobs.scheduler import sync_ticket_statuses
 
         _print({"updated": asyncio.run(_run_async(sync_ticket_statuses()))})
+    elif args.command == "cleanup-attachments":
+        from portal.jobs.scheduler import cleanup_attachments
+
+        _print({"deleted": asyncio.run(_run_async(cleanup_attachments()))})
     elif args.command == "export-openapi":
         from portal.main import app
 

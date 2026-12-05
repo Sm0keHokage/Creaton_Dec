@@ -176,7 +176,7 @@ async def test_form_validation_and_external(client, as_user):
     folder = next(s for s in items if s["code"] == "access_folder")
     bad = await client.post("/api/tickets", json={"service_id": folder["id"], "fields": {}}, headers=headers)
     assert bad.status_code == 422
-    assert "path" in bad.json()["detail"]["errors"]
+    assert "path" in bad.json()["errors"]
     idm = next(s for s in items if s["code"] == "access_idm")
     assert idm["external_url"]
     assert (

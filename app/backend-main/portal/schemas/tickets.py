@@ -66,7 +66,7 @@ class TicketOut(TicketShort):
 class TicketCreate(BaseModel):
     service_id: int
     fields: dict[str, Any] = {}
-    attachment_ids: list[uuid.UUID] = []
+    attachment_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     search_id: int | None = Field(None, description="Из какой поисковой выдачи пришли")
     repeat_of_id: int | None = None
 
@@ -76,7 +76,7 @@ class FreeFormCreate(BaseModel):
     description: str | None = Field(None, max_length=8000)
     urgency: str = Field("normal", pattern="^(normal|high)$")
     category_id: int | None = Field(None, description="Категория, если сотрудник изменил предложенную")
-    attachment_ids: list[uuid.UUID] = []
+    attachment_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     search_id: int | None = None
 
 
@@ -99,4 +99,4 @@ class RepeatPrefill(ApiModel):
 
 class TicketReply(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
-    attachment_ids: list[uuid.UUID] = []
+    attachment_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)

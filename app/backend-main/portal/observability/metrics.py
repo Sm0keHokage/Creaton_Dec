@@ -12,3 +12,4 @@ TICKETS_CREATED = Counter("portal_tickets_created_total", "Созданные з
 RAG_FALLBACKS = Counter("portal_rag_fallback_total", "Ответы без rag-service (по своей базе)", ["operation"])
 JOB_RUNS = Counter("portal_job_runs_total", "Запуски фоновых задач", ["job", "result"])
 PUSH_SENT = Counter("portal_push_total", "Отправка push", ["result"])
+MAIL_SENT = Counter("portal_mail_total", "Отправка писем", ["result"])

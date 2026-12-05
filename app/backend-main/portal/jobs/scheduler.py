@@ -58,6 +58,14 @@ async def sync_ticket_statuses() -> int:
     return updated
 
 
+async def cleanup_attachments() -> int:
+    """Вложения, не прикреплённые к заявке за upload_orphan_hours, удаляются вместе с файлами."""
+    from portal.services.tickets import cleanup_orphan_attachments
+
+    async with session_factory()() as session:
+        return await cleanup_orphan_attachments(session)
+
+
 async def refresh_popularity() -> dict:
     async with session_factory()() as session:
         return await recompute_popularity(session)
@@ -89,6 +97,13 @@ async def coffee_match() -> dict:
         return await match(session)
 
 
+async def coffee_followup() -> dict:
+    from portal.services.coffee import ask_met_followup
+
+    async with session_factory()() as session:
+        return await ask_met_followup(session)
+
+
 def build_scheduler() -> AsyncIOScheduler:
     settings = get_settings()
     scheduler = AsyncIOScheduler(timezone="UTC")
@@ -101,6 +116,15 @@ def build_scheduler() -> AsyncIOScheduler:
         max_instances=1,
         coalesce=True,
         next_run_time=utcnow() + timedelta(seconds=20),
+    )
+    scheduler.add_job(
+        _run,
+        "interval",
+        hours=1,
+        args=["attachment_cleanup", cleanup_attachments],
+        id="attachment_cleanup",
+        max_instances=1,
+        coalesce=True,
     )
     scheduler.add_job(
         _run,
@@ -146,6 +170,16 @@ def build_scheduler() -> AsyncIOScheduler:
             hour=settings.coffee_match_hour,
             args=["coffee_match", coffee_match],
             id="coffee_match",
+            max_instances=1,
+            coalesce=True,
+        )
+        # Вопрос «Встреча состоялась?» - вскоре после времени встречи, а не на следующий день
+        scheduler.add_job(
+            _run,
+            "interval",
+            minutes=30,
+            args=["coffee_followup", coffee_followup],
+            id="coffee_followup",
             max_instances=1,
             coalesce=True,
         )

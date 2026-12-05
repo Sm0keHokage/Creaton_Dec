@@ -3,12 +3,16 @@
 import logging
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.domain.orgsource import OrgSource
-from portal.models import ROLES, Department, Employee, RoleAssignment
+from portal.models import ROLES, Department, Employee, RoleAssignment, UserSettings
+from portal.services.profile import default_settings
 
 log = logging.getLogger(__name__)
+
+SETTINGS_BATCH = 1000
 
 
 async def sync_org(
@@ -38,6 +42,7 @@ async def sync_org(
 
     employees = {e.ad_login: e for e in (await session.scalars(select(Employee))).all()}
     seen: set[str] = set()
+    created: list[Employee] = []
     for item in snapshot.employees:
         seen.add(item.ad_login)
         row = employees.get(item.ad_login)
@@ -45,6 +50,7 @@ async def sync_org(
             row = Employee(ad_login=item.ad_login, fio=item.fio, business_unit=item.business_unit)
             session.add(row)
             employees[item.ad_login] = row
+            created.append(row)
         department = departments.get(item.department_code) if item.department_code else None
         row.fio = item.fio
         row.email = item.email
@@ -56,6 +62,14 @@ async def sync_org(
         row.hire_date = item.hire_date
         row.is_active = True
     await session.flush()
+    # Настройки создаются вместе с сотрудником, а не при его первом входе. Пачками: в одном запросе
+    # asyncpg принимает не больше 32767 параметров, а первая выгрузка оргструктуры - тысячи сотрудников
+    for start in range(0, len(created), SETTINGS_BATCH):
+        await session.execute(
+            pg_insert(UserSettings)
+            .values([default_settings(row.id) for row in created[start : start + SETTINGS_BATCH]])
+            .on_conflict_do_nothing(index_elements=["employee_id"])
+        )
 
     for item in snapshot.employees:
         row = employees[item.ad_login]

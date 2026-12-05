@@ -2,7 +2,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from portal.schemas.catalog import ServiceCard
+from portal.schemas.catalog import CategoryShort, ServiceCard
 from portal.schemas.common import ApiModel
 from portal.schemas.tickets import TicketShort
 
@@ -22,7 +22,10 @@ class BotButton(ApiModel):
     label: str
     node_id: int | None = None
     action: str | None = Field(
-        None, description="start | operator | free_form | confirm | edit | open_portal | helped | not_helped"
+        None,
+        description="start | operator | free_form | confirm | edit | open_portal | helped | not_helped. "
+        "Кнопка без action, node_id и url - вариант ответа на уточняющий вопрос: её label отправить "
+        "в /bot/message как text вместе с draft",
     )
     service_id: int | None = None
     url: str | None = None
@@ -32,6 +35,9 @@ class DraftField(ApiModel):
     name: str
     label: str
     value: Any = None
+    type: str = "text"
+    required: bool = False
+    options: list[str] | None = None
 
 
 class TicketDraft(ApiModel):
@@ -53,6 +59,9 @@ class BotReply(ApiModel):
     ticket: TicketShort | None = None
     feedback: bool = Field(False, description="Показать «Это помогло / Не помогло»")
     free_form_text: str | None = Field(None, description="Текст для заявки своими словами из диалога")
+    suggested_category: CategoryShort | None = Field(
+        None, description="Категория для заявки своими словами, которую предложил ассистент"
+    )
 
 
 class HistoryItem(BaseModel):
@@ -87,3 +96,4 @@ class BotFeedbackIn(BaseModel):
 class BotDialogIn(BaseModel):
     history: list[HistoryItem] = Field([], max_length=50)
     text: str | None = Field(None, max_length=2000)
+    suggested_category_id: int | None = Field(None, description="suggested_category.id из ответа Помощника")

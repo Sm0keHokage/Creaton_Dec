@@ -10,16 +10,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from portal.config import get_settings
 from portal.domain.rag import AssistCandidate, AssistRequest, AssistResult, KbArticle
 from portal.domain.user import CurrentUser
+from portal.exceptions import FormError
 from portal.integrations.gateway.provider import get_gateway
 from portal.integrations.gateway.rag_client import GatewayRagClient
+from portal.integrations.rag.parsing import field_question
 from portal.integrations.rag.provider import get_http_rag
 from portal.integrations.rag.stub_client import StubRagClient
-from portal.models import BotEvent, BotNode, Service, Ticket
+from portal.models import BotEvent, BotNode, Category, Service, Ticket
 from portal.observability.metrics import RAG_FALLBACKS
 from portal.schemas.bot import BotButton, BotMessage, BotReply, BotSource, DraftField, TicketDraft
-from portal.search.holder import get_index
-from portal.services.catalog import favorite_ids, sla_label, to_card
-from portal.services.forms import resolve_default
+from portal.schemas.catalog import CategoryShort
+from portal.search.holder import get_index, service_synonyms, synonyms_by_service
+from portal.services.catalog import favorite_ids, sla_label, to_card, visible_for_bu
+from portal.services.forms import resolve_default, validate_fields
 from portal.services.stats import popularity_map
 from portal.services.tickets import create_free_form, create_ticket, to_short
 
@@ -60,22 +63,34 @@ async def start(session: AsyncSession, user: CurrentUser) -> BotReply:
     )
 
 
-async def _candidates(session: AsyncSession) -> dict[int, AssistCandidate]:
+def _form_fields(service: Service) -> list[dict[str, Any]]:
+    return [f for f in (service.form_schema or {}).get("fields", []) if f.get("source") != "profile"]
+
+
+def _available(service: Service | None, user: CurrentUser) -> bool:
+    return service is not None and service.is_active and visible_for_bu(service, user.employee.business_unit)
+
+
+async def _candidates(session: AsyncSession, user: CurrentUser | None) -> dict[int, AssistCandidate]:
+    """Услуги для ассистента. Без сотрудника (проверка из CLI) - все активные, без фильтра по БЕ."""
     services = (
         await session.scalars(
             select(Service).where(Service.is_active.is_(True), Service.external_url.is_(None))
         )
     ).all()
+    by_service = await synonyms_by_service(session)
     return {
         s.id: AssistCandidate(
             service_id=s.id,
             name=s.name,
-            form_fields=[f for f in (s.form_schema or {}).get("fields", []) if f.get("source") != "profile"],
+            form_fields=_form_fields(s),
             category=s.category.name,
-            synonyms=list(s.synonyms or []),
+            # синонимы карточки и словаря, как в своём индексе и выгрузке для rag-service
+            synonyms=service_synonyms(s, by_service),
             examples=list(s.examples or []),
         )
         for s in services
+        if user is None or _available(s, user)
     }
 
 
@@ -86,9 +101,9 @@ async def _kb(session: AsyncSession) -> list[KbArticle]:
     ]
 
 
-async def _assist(session: AsyncSession, request: AssistRequest) -> AssistResult:
+async def _assist(session: AsyncSession, user: CurrentUser, request: AssistRequest) -> AssistResult:
     settings = get_settings()
-    index, candidates, kb = await get_index(session), await _candidates(session), await _kb(session)
+    index, candidates, kb = await get_index(session), await _candidates(session, user), await _kb(session)
     stub = StubRagClient(index, candidates, kb, settings.search_empty_threshold)
     gateway = get_gateway()
     if gateway is not None:
@@ -120,21 +135,35 @@ async def make_draft(
     missing: list[str] | None = None,
     awaiting: str | None = None,
 ) -> TicketDraft:
-    fields = [f for f in (service.form_schema or {}).get("fields", []) if f.get("source") != "profile"]
     merged: dict[str, Any] = {}
     shown: list[DraftField] = []
-    for f in fields:
+    for f in _form_fields(service):
         if f.get("type") == "file":
             continue
-        value = values.get(f["name"])
+        # Плейсхолдер вроде $last_year может прийти и от rag-service
+        value = resolve_default(values.get(f["name"]))
         if value in (None, ""):
             value = resolve_default(f.get("default"))
         if value not in (None, ""):
             merged[f["name"]] = value
-        shown.append(DraftField(name=f["name"], label=f.get("label", f["name"]), value=value))
+        shown.append(
+            DraftField(
+                name=f["name"],
+                label=f.get("label", f["name"]),
+                value=value,
+                type=f.get("type", "text"),
+                required=bool(f.get("required")),
+                options=f.get("options"),
+            )
+        )
     parts = [f"{d.label}: {d.value}" for d in shown if d.value not in (None, "")]
     summary = f"{service.name}" + (f" ({'; '.join(parts)})" if parts else "")
-    card = to_card(service, await popularity_map(session), await favorite_ids(session, user.id))
+    card = to_card(
+        service,
+        await popularity_map(session),
+        await favorite_ids(session, user.id),
+        business_unit=user.employee.business_unit,
+    )
     return TicketDraft(
         service=card,
         summary=f"Создать заявку: {summary}. Срок - {sla_label(service.sla_days)}. Оформить?",
@@ -145,11 +174,79 @@ async def make_draft(
     )
 
 
+def _edit_button(service_id: int) -> BotButton:
+    return BotButton(label="Изменить", action="edit", service_id=service_id, url=f"/tickets/new/{service_id}")
+
+
 def _draft_buttons(service_id: int) -> list[BotButton]:
+    return [BotButton(label="Отправить", action="confirm", service_id=service_id), _edit_button(service_id)]
+
+
+def _clarify_buttons(service_id: int, field_def: dict[str, Any] | None) -> list[BotButton]:
+    field_def = field_def or {}
+    options: list[str] = []
+    if field_def.get("type") == "select":
+        options = field_def.get("options") or []
+    elif field_def.get("type") == "checkbox":
+        options = ["Да", "Нет"]
+    # Вариант ответа - кнопка без action: фронтенд отправляет её label в /bot/message вместе с draft
     return [
-        BotButton(label="Отправить", action="confirm", service_id=service_id),
-        BotButton(label="Изменить", action="edit", service_id=service_id, url=f"/tickets/new/{service_id}"),
+        *(BotButton(label=o, service_id=service_id) for o in options),
+        _edit_button(service_id),
+        BotButton(label="Позвать оператора", action="operator"),
     ]
+
+
+def _check_draft(
+    service: Service, draft: TicketDraft, user: CurrentUser
+) -> tuple[dict[str, Any], str] | None:
+    """Черновик проверяется тем же кодом, что и заявка: «Отправить» не должно заканчиваться 422.
+    Возвращает первое поле с ошибкой и текст ошибки."""
+    fields = [f for f in _form_fields(service) if f.get("type") != "file"]
+    try:
+        cleaned = validate_fields(service.form_schema or {}, draft.values, user)
+    except FormError as exc:
+        bad = [f for f in fields if f["name"] in exc.errors]
+        draft.missing_fields = [f["name"] for f in bad]
+        draft.awaiting_field = bad[0]["name"]
+        return bad[0], exc.errors[bad[0]["name"]]
+    names = {f["name"] for f in fields}
+    draft.values = {k: v for k, v in cleaned.items() if k in names}
+    return None
+
+
+def _external_reply(service: Service) -> BotReply:
+    return BotReply(
+        messages=[BotMessage(text=f"«{service.name}» оформляется во внешней системе.")],
+        buttons=[BotButton(label="Перейти", action="open_portal", url=service.external_url)],
+    )
+
+
+async def _draft_reply(
+    session: AsyncSession, user: CurrentUser, service: Service, result: AssistResult
+) -> BotReply:
+    draft = await make_draft(
+        session, user, service, result.fields, result.missing_fields, result.awaiting_field
+    )
+    reply = BotReply(messages=[], draft=draft)
+    fields = {f["name"]: f for f in _form_fields(service)}
+    if result.kind == "clarify" and (result.question or draft.awaiting_field in fields):
+        field_def = fields.get(draft.awaiting_field or "")
+        reply.messages.append(BotMessage(text=result.question or field_question(field_def)))
+        reply.buttons.extend(_clarify_buttons(service.id, field_def))
+        return reply
+    problem = _check_draft(service, draft, user)
+    if problem is not None:
+        field_def, error = problem
+        question = field_question(field_def)
+        if draft.values.get(field_def["name"]) not in (None, ""):
+            question = f"{error}. {question}"
+        reply.messages.append(BotMessage(text=question))
+        reply.buttons.extend(_clarify_buttons(service.id, field_def))
+        return reply
+    reply.messages.append(BotMessage(text=draft.summary))
+    reply.buttons.extend(_draft_buttons(service.id))
+    return reply
 
 
 async def _recent_tickets(session: AsyncSession, user: CurrentUser) -> list[Ticket]:
@@ -186,11 +283,15 @@ async def press_node(session: AsyncSession, user: CurrentUser, node: BotNode) ->
                 reply.messages.append(BotMessage(text="Заявок через портал пока нет."))
         elif kind == "service":
             service = await session.scalar(select(Service).where(Service.code == action.get("service_code")))
-            if service is not None and service.is_active:
-                draft = await make_draft(session, user, service, {})
-                reply.draft = draft
-                reply.messages.append(BotMessage(text=draft.summary))
-                reply.buttons.extend(_draft_buttons(service.id))
+            if _available(service, user):
+                if service.external_url:
+                    sub = _external_reply(service)
+                else:
+                    result = AssistResult(kind="service", service_id=service.id)
+                    sub = await _draft_reply(session, user, service, result)
+                reply.draft = sub.draft
+                reply.messages.extend(sub.messages)
+                reply.buttons.extend(sub.buttons)
         elif kind == "link":
             reply.buttons.append(
                 BotButton(label=action.get("label", "Открыть"), action="open_portal", url=action.get("url"))
@@ -218,22 +319,24 @@ async def message(
     draft: dict[str, Any] | None,
 ) -> BotReply:
     await log_event(session, user, "message", {"length": len(text)})
-    result = await _assist(
-        session, AssistRequest(message=text, history=history, auto_fields=PROFILE_FIELDS, draft=draft)
+    request = AssistRequest(
+        message=text,
+        history=history,
+        auto_fields=PROFILE_FIELDS,
+        draft=draft,
+        business_unit=user.employee.business_unit,
     )
+    result = await _assist(session, user, request)
     reply = BotReply(messages=[])
     if result.kind in ("service", "clarify") and result.service_id is not None:
         service = await session.get(Service, result.service_id)
-        if service is not None and service.is_active:
-            draft_out = await make_draft(
-                session, user, service, result.fields, result.missing_fields, result.awaiting_field
-            )
-            reply.draft = draft_out
-            if result.kind == "clarify" and result.question:
-                reply.messages.append(BotMessage(text=result.question))
+        # Услугу другой бизнес-единицы не предлагаем: ниже - заявка своими словами или оператор
+        if _available(service, user):
+            if service.external_url:
+                reply = _external_reply(service)
+                reply.buttons.append(MAIN_MENU)
             else:
-                reply.messages.append(BotMessage(text=draft_out.summary))
-                reply.buttons.extend(_draft_buttons(service.id))
+                reply = await _draft_reply(session, user, service, result)
             await session.commit()
             return reply
     if result.kind == "answer" and result.answer:
@@ -251,11 +354,19 @@ async def message(
         await session.commit()
         return reply
     # Ответа нет: заявка своими словами или оператор
-    reply.messages.append(
-        BotMessage(
-            text="Не нашёл подходящую услугу. Могу оформить заявку своими словами или позвать оператора."
+    if result.kind == "clarify" and result.service_id is None and result.question:
+        # rag-service переспрашивает, не выбрав услугу («машина» - автомобиль или виртуальная?)
+        reply.messages.append(BotMessage(text=result.question))
+    else:
+        reply.messages.append(
+            BotMessage(
+                text="Не нашёл подходящую услугу. Могу оформить заявку своими словами или позвать оператора."
+            )
         )
-    )
+    if result.suggested_category_id:
+        category = await session.get(Category, result.suggested_category_id)
+        if category is not None:
+            reply.suggested_category = CategoryShort(id=category.id, code=category.code, name=category.name)
     reply.free_form_text = text
     reply.buttons.extend(
         [
@@ -318,13 +429,19 @@ async def feedback(
 
 
 async def free_form_from_dialog(
-    session: AsyncSession, user: CurrentUser, history: list[dict[str, str]], text: str | None
+    session: AsyncSession,
+    user: CurrentUser,
+    history: list[dict[str, str]],
+    text: str | None,
+    suggested_category_id: int | None = None,
 ) -> BotReply:
     body = dialog_text(history, text)
     if len(body) < 3:
         return BotReply(messages=[BotMessage(text="Опишите, пожалуйста, что случилось.")])
     first_line = body.splitlines()[0][:200]
-    ticket = await create_free_form(session, user, first_line, body, source="bot")
+    ticket = await create_free_form(
+        session, user, first_line, body, source="bot", suggested_category_id=suggested_category_id
+    )
     await log_event(session, user, "ticket", {"ticket_id": ticket.id, "free_form": True})
     await session.commit()
     return BotReply(
@@ -338,13 +455,24 @@ async def free_form_from_dialog(
 
 
 async def operator(
-    session: AsyncSession, user: CurrentUser, history: list[dict[str, str]], text: str | None
+    session: AsyncSession,
+    user: CurrentUser,
+    history: list[dict[str, str]],
+    text: str | None,
+    suggested_category_id: int | None = None,
 ) -> BotReply:
     """Переход к человеку. Пока чата оператора нет: диалог уходит заявкой на 1-ю линию."""
     await log_event(session, user, "operator", {"messages": len(history)})
     await session.commit()
     body = dialog_text(history, text) or "Сотрудник позвал оператора из Помощника"
-    ticket = await create_free_form(session, user, body.splitlines()[0][:200], body, source="bot_operator")
+    ticket = await create_free_form(
+        session,
+        user,
+        body.splitlines()[0][:200],
+        body,
+        source="bot_operator",
+        suggested_category_id=suggested_category_id,
+    )
     return BotReply(
         messages=[
             BotMessage(

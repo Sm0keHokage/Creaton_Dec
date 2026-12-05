@@ -26,7 +26,8 @@ QUARTER = r"^\d{4}-Q[1-4]$"
 
 
 def _error(exc: RecognitionError) -> HTTPException:
-    return HTTPException(exc.status_code, exc.detail)
+    detail = {"detail": exc.detail, "errors": exc.errors} if exc.errors else exc.detail
+    return HTTPException(exc.status_code, detail)
 
 
 @router.get(

@@ -4,6 +4,11 @@ from datetime import date
 from portal.models import Department, Employee
 from portal.seed.catalog_structure import BUSINESS_UNITS
 
+# Значения, которые можно подставить в форму из профиля (profile_key), - ключи profile_values()
+PROFILE_KEYS = frozenset(
+    {"fio", "phone", "email", "department", "business_unit", "business_unit_name", "site", "position"}
+)
+
 
 @dataclass
 class CurrentUser:

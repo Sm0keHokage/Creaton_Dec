@@ -1,4 +1,7 @@
+from typing import Any
+
 from sqlalchemy import exists, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.domain.user import CurrentUser
@@ -39,18 +42,27 @@ async def load_user(session: AsyncSession, employee_id: int) -> CurrentUser | No
     return CurrentUser(employee=employee, roles=roles, is_manager=is_manager)
 
 
+def default_settings(employee_id: int) -> dict[str, Any]:
+    return {
+        "employee_id": employee_id,
+        "hide_from_feed": False,
+        "onboarding_done": False,
+        "hidden_cards": [],
+        "notification_prefs": dict(DEFAULT_PREFS),
+    }
+
+
 async def get_settings_row(session: AsyncSession, employee_id: int) -> UserSettings:
     row = await session.get(UserSettings, employee_id)
     if row is None:
-        row = UserSettings(
-            employee_id=employee_id,
-            hide_from_feed=False,
-            onboarding_done=False,
-            hidden_cards=[],
-            notification_prefs=dict(DEFAULT_PREFS),
+        # При первом входе /me и /home приходят параллельно: вторая вставка не должна падать на ключе
+        await session.execute(
+            pg_insert(UserSettings)
+            .values(default_settings(employee_id))
+            .on_conflict_do_nothing(index_elements=["employee_id"])
         )
-        session.add(row)
-        await session.flush()
+        row = await session.get(UserSettings, employee_id)
+        assert row is not None
     return row
 
 

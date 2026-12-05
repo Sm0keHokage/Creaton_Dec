@@ -19,6 +19,14 @@ class ReasonOut(ApiModel):
     label: str
 
 
+class ThanksReasonsOut(ApiModel):
+    reasons: list[ReasonOut]
+    manager_reason: ReasonOut = Field(
+        description="Единственное основание, когда отправитель - непосредственный руководитель (ФТ-31)"
+    )
+    min_chars: int = Field(description="Минимальная длина описания вклада")
+
+
 class Flag(ApiModel):
     code: str
     label: str

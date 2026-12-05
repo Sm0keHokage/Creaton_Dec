@@ -2,7 +2,9 @@
 вложения."""
 
 import asyncio
+import codecs
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -36,6 +38,18 @@ from portal.services.catalog import service_detail
 router = APIRouter(tags=["Заявки"])
 
 CHUNK = 1024 * 1024
+UNSUPPORTED = "Можно прикрепить фото, скриншот, PDF или текст"
+# Управляющие символы, которых не бывает в тексте (табуляция и переводы строк допустимы)
+CONTROL_BYTES = re.compile(rb"[\x00-\x08\x0e-\x1f]")
+# Расширение - по найденному типу: исполнитель не должен получить .bat или .html под видом текста
+EXTENSIONS = {
+    "image/jpeg": (".jpg", ".jpeg"),
+    "image/png": (".png",),
+    "image/webp": (".webp",),
+    "image/heic": (".heic", ".heif"),
+    "application/pdf": (".pdf",),
+    "text/plain": (".txt", ".log"),
+}
 
 
 def _error(exc: TicketError) -> HTTPException:
@@ -195,7 +209,7 @@ def _sniff(head: bytes) -> str | None:
         return "image/heic"
     if head.startswith(b"%PDF-"):
         return "application/pdf"
-    if any(b < 9 or 13 < b < 32 for b in head):
+    if CONTROL_BYTES.search(head):
         return None
     # Первые 64 байта могут оборвать многобайтовый символ UTF-8
     for cut in range(4):
@@ -205,6 +219,23 @@ def _sniff(head: bytes) -> str | None:
         except UnicodeDecodeError:
             continue
     return None
+
+
+def _check_text(decoder: codecs.IncrementalDecoder, data: bytes) -> None:
+    """Текст проверяется целиком, а не только по первым байтам."""
+    try:
+        decoder.decode(data, final=not data)
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED) from exc
+    if CONTROL_BYTES.search(data):
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED)
+
+
+def _filename(original: str | None, kind: str) -> str:
+    name = Path(Path(original or "").name or "file")
+    allowed = EXTENSIONS[kind]
+    suffix = name.suffix if name.suffix.lower() in allowed else allowed[0]
+    return f"{name.stem[:240] or 'file'}{suffix}"
 
 
 @router.post(
@@ -220,34 +251,46 @@ async def upload_attachment(
 ):
     settings = get_settings()
     limit = settings.upload_max_mb * 1024 * 1024
+    pending, pending_size = await ticket_service.reserve_pending_room(session, user)
+    too_many = "Слишком много неотправленных вложений: сначала отправьте заявку с ними"
+    if pending >= settings.upload_pending_max_files:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, too_many)
+    room = settings.upload_pending_max_mb * 1024 * 1024 - pending_size
     head = await file.read(64)
     kind = _sniff(head)
     if kind is None or kind not in settings.upload_type_set:
-        raise HTTPException(
-            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Можно прикрепить фото, скриншот, PDF или текст"
-        )
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED)
+    decoder = codecs.getincrementaldecoder("utf-8")() if kind == "text/plain" else None
     attachment_id = uuid.uuid4()
     directory = Path(settings.upload_dir) / str(user.id)
     await asyncio.to_thread(directory.mkdir, parents=True, exist_ok=True)
     path = directory / attachment_id.hex
-    size = len(head)
+    size = 0
+    data = head
     # Запись на диск - в потоке, чтобы не держать цикл событий
     out = await asyncio.to_thread(path.open, "wb")
     try:
-        await asyncio.to_thread(out.write, head)
-        while chunk := await file.read(CHUNK):
-            size += len(chunk)
+        while data:
+            size += len(data)
             if size > limit:
                 raise HTTPException(
                     status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, f"Файл больше {settings.upload_max_mb} МБ"
                 )
-            await asyncio.to_thread(out.write, chunk)
+            if size > room:
+                raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, too_many)
+            if decoder is not None:
+                _check_text(decoder, data)
+            await asyncio.to_thread(out.write, data)
+            data = await file.read(CHUNK)
+        if decoder is not None:
+            # Оборванный в конце символ UTF-8 тоже не текст
+            _check_text(decoder, b"")
     except HTTPException:
         await asyncio.to_thread(out.close)
         await asyncio.to_thread(path.unlink, missing_ok=True)
         raise
     await asyncio.to_thread(out.close)
-    filename = Path(file.filename or "file").name[:255]
+    filename = _filename(file.filename, kind)
     row = Attachment(
         id=attachment_id,
         employee_id=user.id,
@@ -259,6 +302,20 @@ async def upload_attachment(
     session.add(row)
     await session.commit()
     return AttachmentOut.model_validate(row)
+
+
+@router.delete(
+    "/attachments/{attachment_id}",
+    status_code=204,
+    summary="Удалить своё вложение, ещё не прикреплённое к заявке (файл заменили или убрали из формы)",
+)
+async def delete_attachment(
+    attachment_id: uuid.UUID,
+    user: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    if not await ticket_service.delete_pending_attachment(session, user, attachment_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Вложение не найдено или уже отправлено с заявкой")
 
 
 @router.get("/attachments/{attachment_id}", summary="Скачать своё вложение")
@@ -274,4 +331,9 @@ async def download_attachment(
         or not await asyncio.to_thread(os.path.exists, row.storage_path)
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Вложение не найдено")
-    return FileResponse(row.storage_path, media_type=row.content_type, filename=row.filename)
+    return FileResponse(
+        row.storage_path,
+        media_type=row.content_type,
+        filename=row.filename,
+        headers={"X-Content-Type-Options": "nosniff"},
+    )

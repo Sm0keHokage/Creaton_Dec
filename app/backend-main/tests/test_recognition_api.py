@@ -183,22 +183,40 @@ async def test_manual_grant_and_concurrent_orders(client, as_user):
 async def test_team_dashboard_and_leaders(client, as_user):
     assert (await client.get("/api/team/dashboard", headers=await as_user("novikova.a"))).status_code == 403
     manager = await as_user("sidorov.a")
+    # Согласованная благодарность с отметкой HR «Вклад не описан»: уточнять можно, пока она не выдана
+    author = await as_user("gromova.t")
+    lebedeva = (await client.get("/api/employees", params={"q": "Лебедева"}, headers=author)).json()[0]
+    created = await client.post(
+        "/api/thanks",
+        json={"recipient_id": lebedeva["id"], "reason": "values", "text": LONG_TEXT + " Смена благодарит."},
+        headers=author,
+    )
+    assert created.status_code == 201, created.text
+    hr = await as_user("orlova.e")
+    approved = await client.post(
+        f"/api/hr/thanks/{created.json()['id']}/approve", json={"contribution_missing": True}, headers=hr
+    )
+    assert approved.status_code == 200
     board = (await client.get("/api/team/dashboard", headers=manager)).json()
     assert board["total"] >= 2
-    missing = next(t for t in board["items"] if t["contribution_missing"])
+    missing = next(t for t in board["items"] if t["id"] == created.json()["id"])
+    assert missing["contribution_missing"]
     assert (
         await client.post(f"/api/team/thanks/{missing['id']}/request-clarification", headers=manager)
     ).status_code == 200
     assert (
         await client.post(f"/api/team/thanks/{missing['id']}/exclude", headers=manager)
     ).status_code == 200
-    author = await as_user("gromova.t")
     assert any(
         n["type"] == "thanks"
         for n in (await client.get("/api/notifications", headers=author)).json()["items"]
     )
     fixed = await client.patch(f"/api/thanks/{missing['id']}", json={"text": LONG_TEXT}, headers=author)
     assert fixed.status_code == 200 and fixed.json()["contribution_missing"] is False
+    # Новый текст снова проверяет HR
+    assert fixed.json()["status"] == "pending"
+    queue = (await client.get("/api/hr/thanks", params={"limit": 200}, headers=hr)).json()["items"]
+    assert any(t["id"] == missing["id"] for t in queue)
 
     kuz = next(m for m in board["members"] if m["employee"]["fio"].startswith("Кузнецов"))
     too_many = [
@@ -260,10 +278,14 @@ async def test_profiles(client, as_user):
 
 
 async def test_coffee_flow(client, as_user):
+    """КП-6: включение -> пара -> время -> встреча -> отзыв."""
+    from datetime import timedelta, timezone
+
     kuz = await as_user("kuznetsov.d")
     state = (await client.get("/api/coffee/current", headers=kuz)).json()
     pair = state["pair"]
     assert pair["status"] == "scheduled" and pair["ask_met"] and pair["partner"]["fio"].startswith("Егорова")
+    assert state["hint"] == "Встреча состоялась? Отметьте результат"
     assert len((await client.get(f"/api/coffee/{pair['id']}/messages", headers=kuz)).json()) == 2
     outsider = await as_user("lebedeva.k")
     assert (await client.get(f"/api/coffee/{pair['id']}/messages", headers=outsider)).status_code == 404
@@ -275,6 +297,15 @@ async def test_coffee_flow(client, as_user):
     done = (await client.post(f"/api/coffee/{pair['id']}/met", json={"met": True}, headers=kuz)).json()
     assert done["status"] == "done" and done["can_thank"]
     assert (
+        await client.post(f"/api/coffee/{pair['id']}/met", json={"met": False}, headers=kuz)
+    ).status_code == 409
+    # Второй участник отвечает после первого; его «нет» не отменяет состоявшуюся встречу
+    egorova = await as_user("egorova.n")
+    late = (await client.get("/api/coffee/current", headers=egorova)).json()["pair"]
+    assert late["id"] == pair["id"] and late["ask_met"] and late["can_thank"]
+    late = (await client.post(f"/api/coffee/{pair['id']}/met", json={"met": False}, headers=egorova)).json()
+    assert late["status"] == "done" and late["my_answer"] is False and not late["ask_met"]
+    assert (
         await client.post(f"/api/coffee/{pair['id']}/messages", json={"text": "ещё"}, headers=kuz)
     ).status_code == 409
     thanks = await client.post(
@@ -283,6 +314,10 @@ async def test_coffee_flow(client, as_user):
     assert thanks.status_code == 201, thanks.text
     assert thanks.json()["source"] == "coffee"
 
+    # Новый участник. Состав такой, что пары находятся при любом перемешивании: Лебедева - единственная
+    # коллега Новиковой по подразделению, онлайн остаются четыре разных подразделения, на площадке -
+    # по двое из разных подразделений в Перми (Петрова, Никитин) и в Березниках (Громова, Павлов)
+    await client.put("/api/coffee/profile", json={"enabled": False}, headers=outsider)
     newbie = await as_user("novikova.a")
     profile = await client.put(
         "/api/coffee/profile",
@@ -291,32 +326,261 @@ async def test_coffee_flow(client, as_user):
     )
     assert profile.json()["enabled"]
     await client.put(
-        "/api/coffee/profile", json={"enabled": True, "format": "online"}, headers=await as_user("nikitin.a")
+        "/api/coffee/profile", json={"enabled": True, "format": "onsite"}, headers=await as_user("nikitin.a")
     )
     assert (await client.post("/api/coffee/match", headers=newbie)).status_code == 403
     result = (await client.post("/api/coffee/match", headers=await as_user("sokolov.i"))).json()
-    assert result["pairs"] >= 2
-    current = (await client.get("/api/coffee/current", headers=newbie)).json()
-    if current["pair"]:
-        assert current["pair"]["partner"]["department"] != "Коммерческая дирекция"
-        complaint = await client.post(
-            f"/api/coffee/{current['pair']['id']}/complain",
-            json={"text": "Не пришёл на встречу"},
-            headers=newbie,
-        )
-        assert complaint.status_code == 200
-        assert (await client.get("/api/coffee/complaints", headers=await as_user("orlova.e"))).json()[
-            "total"
-        ] >= 1
+    assert result == {"pairs": 4, "unmatched": 0, "expired": 0}
+    for login, partner_fio in (("petrova.m", "Никитин"), ("gromova.t", "Павлов")):
+        onsite = (await client.get("/api/coffee/current", headers=await as_user(login))).json()["pair"]
+        assert onsite["format"] == "onsite" and onsite["partner"]["fio"].startswith(partner_fio)
 
-    proposed = (await client.get("/api/coffee/current", headers=await as_user("belov.k"))).json()
-    if proposed["pair"] and proposed["pair"]["status"] == "proposed":
-        moved = await client.post(
-            f"/api/coffee/{proposed['pair']['id']}/propose-time",
-            json={"meeting_at": datetime(2030, 1, 15, 9, tzinfo=UTC).isoformat()},
-            headers=await as_user("belov.k"),
+    current = (await client.get("/api/coffee/current", headers=newbie)).json()
+    newbie_pair = current["pair"]
+    assert newbie_pair["status"] == "proposed" and current["hint"] == "Предложите время встречи"
+    assert newbie_pair["partner"]["department"] != "Коммерческая дирекция"
+    online = {"Белова": "belova.o", "Иванов": "ivanov.p", "Белов": "belov.k"}
+    partner_login = online[newbie_pair["partner"]["fio"].split()[0]]
+    partner = await as_user(partner_login)
+    seen = (await client.get("/api/coffee/current", headers=partner)).json()["pair"]
+    assert seen["id"] == newbie_pair["id"]
+
+    pair_url = f"/api/coffee/{newbie_pair['id']}"
+    assert (await client.post(f"{pair_url}/met", json={"met": True}, headers=newbie)).status_code == 409
+    # Значение поля datetime-local без часового пояса - понятная ошибка, а не 500
+    naive = await client.post(
+        f"{pair_url}/propose-time", json={"meeting_at": "2030-01-15T09:00"}, headers=newbie
+    )
+    assert naive.status_code == 422
+    meeting = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=30)
+    perm_time = meeting.astimezone(timezone(timedelta(hours=5)))
+    moved = await client.post(
+        f"{pair_url}/propose-time", json={"meeting_at": perm_time.isoformat()}, headers=newbie
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["status"] == "scheduled"
+    assert datetime.fromisoformat(moved.json()["meeting_at"]) == meeting
+    notes = (await client.get("/api/notifications", headers=partner)).json()["items"]
+    assert any(f"{meeting:%d.%m %H:%M} (UTC)" in (n["body"] or "") for n in notes)
+    seen = (await client.get("/api/coffee/current", headers=partner)).json()["pair"]
+    assert seen["meeting_at"] and not seen["proposed_by_me"] and seen["ask_met"]
+
+    met = (await client.post(f"{pair_url}/met", json={"met": True}, headers=newbie)).json()
+    assert met["status"] == "done" and met["can_thank"] and met["my_answer"] is True
+    assert (await client.get("/api/coffee/profile", headers=newbie)).json()["new_acquaintances"] == 1
+    seen = (await client.get("/api/coffee/current", headers=partner)).json()["pair"]
+    assert seen["status"] == "done" and seen["can_thank"]
+    thanks = await client.post(
+        "/api/thanks",
+        json={"coffee_pair_id": newbie_pair["id"], "reason": "values", "text": LONG_TEXT},
+        headers=newbie,
+    )
+    assert thanks.status_code == 201, thanks.text
+    assert thanks.json()["source"] == "coffee"
+    assert thanks.json()["recipient"]["id"] == newbie_pair["partner"]["id"]
+
+    complaint = await client.post(
+        f"{pair_url}/complain", json={"text": "Коллега опоздал на полчаса"}, headers=newbie
+    )
+    assert complaint.status_code == 200
+    hr = await as_user("orlova.e")
+    assert (await client.get("/api/coffee/complaints", headers=hr)).json()["total"] >= 1
+    hr_notes = (await client.get("/api/notifications", headers=hr)).json()["items"]
+    assert any(
+        n["payload"].get("url") == "/hr/queue" and n["payload"].get("pair_id") == newbie_pair["id"]
+        for n in hr_notes
+    )
+    # По паре с жалобой поздний ответ коллеги итог уже не меняет
+    assert not (await client.get("/api/coffee/current", headers=partner)).json()["pair"]["ask_met"]
+    assert (await client.post(f"{pair_url}/met", json={"met": False}, headers=partner)).status_code == 409
+
+    others = [login for login in online.values() if login != partner_login]
+    first, second = await as_user(others[0]), await as_user(others[1])
+    other = (await client.get("/api/coffee/current", headers=first)).json()["pair"]
+    assert other["status"] == "proposed"
+    assert (await client.get("/api/coffee/current", headers=second)).json()["pair"]["id"] == other["id"]
+    later = (
+        await client.post(
+            f"/api/coffee/{other['id']}/propose-time",
+            json={"meeting_at": "2030-01-15T14:00:00+05:00"},
+            headers=first,
         )
-        assert moved.json()["status"] == "scheduled"
+    ).json()
+    assert later["status"] == "scheduled"
+    assert datetime.fromisoformat(later["meeting_at"]) == datetime(2030, 1, 15, 9, tzinfo=UTC)
+    # До времени встречи ответить «Встреча состоялась?» нельзя
+    assert (
+        await client.post(f"/api/coffee/{other['id']}/met", json={"met": True}, headers=second)
+    ).status_code == 409
+
+
+async def make_coffee_pair(a: str, b: str, **fields) -> int:
+    """Пара напрямую в БД: сценарии ответов не зависят от случайного подбора."""
+    from sqlalchemy import select
+
+    from portal.clock import utcnow
+    from portal.db import session_factory
+    from portal.models import CoffeePair, Employee
+
+    async with session_factory()() as session:
+        ids = dict(
+            (
+                await session.execute(
+                    select(Employee.ad_login, Employee.id).where(Employee.ad_login.in_([a, b]))
+                )
+            ).all()
+        )
+        now = utcnow()
+        pair = CoffeePair(
+            period=now.date().isoformat(),
+            employee_a=ids[a],
+            employee_b=ids[b],
+            format="online",
+            created_at=now,
+            updated_at=now,
+            **fields,
+        )
+        session.add(pair)
+        await session.commit()
+        return pair.id
+
+
+async def test_coffee_second_answer(client, as_user):
+    """Первое «нет» закрывает пару, но второй участник ещё может ответить «да»."""
+    from datetime import timedelta
+
+    passed = datetime.now(UTC) - timedelta(hours=2)
+    pair_id = await make_coffee_pair("volkov.s", "fedorov.v", status="scheduled", meeting_at=passed)
+    volkov, fedorov = await as_user("volkov.s"), await as_user("fedorov.v")
+    no = (await client.post(f"/api/coffee/{pair_id}/met", json={"met": False}, headers=volkov)).json()
+    assert no["status"] == "skipped" and no["my_answer"] is False and not no["can_thank"]
+    state = (await client.get("/api/coffee/current", headers=fedorov)).json()
+    assert state["pair"]["id"] == pair_id and state["pair"]["ask_met"]
+    # Ответ пришёл раньше фоновой рассылки: коллеге вопрос уходит сразу
+    notes = (await client.get("/api/notifications", headers=fedorov)).json()["items"]
+    assert [n for n in notes if n["payload"].get("ask_met") and n["payload"]["pair_id"] == pair_id]
+    assert state["hint"].startswith("Коллега отметил, что встреча не состоялась")
+    yes = (await client.post(f"/api/coffee/{pair_id}/met", json={"met": True}, headers=fedorov)).json()
+    assert yes["status"] == "done" and yes["can_thank"]
+    assert (await client.get("/api/coffee/current", headers=volkov)).json()["pair"]["can_thank"]
+    assert (await client.get("/api/coffee/profile", headers=fedorov)).json()["new_acquaintances"] == 1
+    assert (
+        await client.post(f"/api/coffee/{pair_id}/met", json={"met": True}, headers=volkov)
+    ).status_code == 409
+
+    # Пропущенную встречу ответом не переоткрыть
+    skipped_id = await make_coffee_pair("zaitseva.o", "morozov.i", status="scheduled", meeting_at=passed)
+    zaitseva, morozov = await as_user("zaitseva.o"), await as_user("morozov.i")
+    assert (await client.post(f"/api/coffee/{skipped_id}/skip", headers=zaitseva)).status_code == 200
+    assert (
+        await client.post(f"/api/coffee/{skipped_id}/met", json={"met": True}, headers=morozov)
+    ).status_code == 409
+    assert (await client.get("/api/coffee/current", headers=morozov)).json()["pair"] is None
+
+
+async def test_coffee_met_question(client, as_user):
+    """После времени встречи обоим участникам - вопрос «Встреча состоялась?», один раз."""
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from portal.db import session_factory
+    from portal.integrations.mail.provider import set_mail_sender
+    from portal.integrations.mail.stub_client import StubMailSender
+    from portal.models import CoffeeProfile, Employee
+    from portal.services.coffee import ask_met_followup
+
+    now = datetime.now(UTC)
+    pair_id = await make_coffee_pair(
+        "orlova.e", "sidorov.a", status="scheduled", meeting_at=now - timedelta(hours=2)
+    )
+    future_id = await make_coffee_pair(
+        "kovalev.n", "sokolov.i", status="scheduled", meeting_at=now + timedelta(days=1)
+    )
+    # Орлова выбрала канал «почта»: вопрос приходит ей ещё и письмом
+    async with session_factory()() as session:
+        orlova = await session.scalar(select(Employee).where(Employee.ad_login == "orlova.e"))
+        profile = await session.get(CoffeeProfile, orlova.id)
+        if profile is None:
+            profile = CoffeeProfile(employee_id=orlova.id)
+            session.add(profile)
+        channel, profile.channel = profile.channel or "portal", "email"
+        await session.commit()
+    stub = StubMailSender()
+    set_mail_sender(stub)
+    try:
+        runs = []
+        for _ in range(2):
+            async with session_factory()() as session:
+                runs.append(await ask_met_followup(session))
+    finally:
+        set_mail_sender(None)
+        async with session_factory()() as session:
+            (await session.get(CoffeeProfile, orlova.id)).channel = channel
+            await session.commit()
+    assert runs[0]["asked"] >= 1 and runs[1] == {"asked": 0}
+    letters = [m for m in stub.outbox if m.to == "orlova.e@example.local"]
+    assert [m.subject for m in letters] == ["Встреча состоялась?"]
+    assert not any(m.to == "sidorov.a@example.local" for m in stub.outbox)
+
+    # Карточка на главной тоже задаёт вопрос, а не показывает имя пары
+    home = (await client.get("/api/home", headers=await as_user("sidorov.a"))).json()
+    coffee_card = next(c for c in home["secondary"] if c["kind"] == "coffee")
+    assert coffee_card["text"] == "Встреча состоялась? Отметьте результат"
+
+    async def questions(login: str) -> list[dict]:
+        notes = (await client.get("/api/notifications", headers=await as_user(login))).json()["items"]
+        return [n for n in notes if n["payload"].get("ask_met")]
+
+    for login in ("orlova.e", "sidorov.a"):
+        asked = [n for n in await questions(login) if n["payload"]["pair_id"] == pair_id]
+        assert len(asked) == 1
+        assert asked[0]["title"] == "Встреча состоялась?" and asked[0]["payload"]["url"] == "/coffee"
+    assert not any(n["payload"]["pair_id"] == future_id for n in await questions("kovalev.n"))
+
+
+async def test_coffee_match_one_at_a_time(client, as_user):
+    """Ручной и плановый подбор не идут параллельно: у сотрудника не бывает двух активных пар."""
+    from datetime import timedelta
+
+    from sqlalchemy import func, select, update
+
+    from portal.db import session_factory
+    from portal.models import ACTIVE_PAIR_STATUSES, CoffeePair
+    from portal.services.coffee import MATCH_LOCK_ID, match
+
+    admin = await as_user("sokolov.i")
+    async with session_factory()() as holder:
+        await holder.execute(select(func.pg_advisory_xact_lock(MATCH_LOCK_ID)))
+        assert (await client.post("/api/coffee/match", headers=admin)).status_code == 409
+        await holder.rollback()
+
+    # Закрываем текущие пары напрямую, чтобы подборам нечего было закрывать и они сразу брали кандидатов.
+    # Подбор «через год»: у всех участников снова подошёл срок
+    async with session_factory()() as session:
+        await session.execute(
+            update(CoffeePair).where(CoffeePair.status.in_(ACTIVE_PAIR_STATUSES)).values(status="expired")
+        )
+        await session.commit()
+    later = datetime.now(UTC) + timedelta(days=400)
+
+    async def run() -> dict:
+        async with session_factory()() as session:
+            return await match(session, now=later)
+
+    results = await asyncio.gather(run(), run())
+    assert sorted(r["pairs"] for r in results)[0] == 0
+    assert sum(r["pairs"] for r in results) >= 4
+    async with session_factory()() as session:
+        rows = (
+            await session.execute(
+                select(CoffeePair.employee_a, CoffeePair.employee_b).where(
+                    CoffeePair.status.in_(ACTIVE_PAIR_STATUSES)
+                )
+            )
+        ).all()
+    members = [employee for row in rows for employee in row]
+    assert len(members) == len(set(members))
 
 
 async def test_modules_off(client, as_user):

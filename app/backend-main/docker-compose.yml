@@ -2,11 +2,18 @@
 # migrate накатывает миграции и (при DEMO_SEED=true) загружает демо-данные, затем стартует api.
 # Наружу публикуется только api и только на 127.0.0.1: снаружи к нему ходят через nginx.
 
+# Все настройки из .env (модули, веса поиска, признание, RAG_API_KEY...) доходят до контейнеров.
+# Значения из environment ниже важнее: адреса БД, Redis и пути внутри контейнера из .env не перезаписать.
+x-env-file: &env-file
+  - path: .env
+    required: false
+
 x-backend-env: &backend-env
   DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-portal}:${POSTGRES_PASSWORD:-portal}@db:5432/${POSTGRES_DB:-portal}
   REDIS_URL: redis://redis:6379/0
   SECRET_KEY: ${SECRET_KEY:-change-me-in-env}
-  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change-me-internal}
+  # Без двоеточия: пустой ключ из .env доходит до контейнера и закрывает внутренние вызовы (401)
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY-change-me-internal}
   AUTH_MODE: ${AUTH_MODE:-demo}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
@@ -19,6 +26,8 @@ x-backend-env: &backend-env
   VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:portal@example.local}
   UPLOAD_DIR: /data/uploads
+  ORG_CSV_DIR: /app/data/demo
+  CATALOG_XLSX: /app/data/catalog/catalog_2025.xlsx
   LOG_JSON: ${LOG_JSON:-true}
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
 
@@ -53,6 +62,7 @@ services:
       context: .
       args:
         INSTALL_DEV: ${INSTALL_DEV:-false}
+    env_file: *env-file
     environment:
       <<: *backend-env
       DEMO_SEED: ${DEMO_SEED:-true}
@@ -71,6 +81,7 @@ services:
       args:
         INSTALL_DEV: ${INSTALL_DEV:-false}
     restart: unless-stopped
+    env_file: *env-file
     environment:
       <<: *backend-env
       SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}

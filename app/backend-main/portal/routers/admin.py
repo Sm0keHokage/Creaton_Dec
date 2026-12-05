@@ -2,22 +2,25 @@
 отчёты - portal_admin и first_line. Все изменения пишутся в audit_log."""
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.db import get_session
 from portal.dependencies import require_roles
 from portal.domain.user import CurrentUser
-from portal.models import AuditLog, Category, Service, Synonym, Ticket
+from portal.models import AuditLog, Category, Employee, Service, Synonym, Ticket
 from portal.schemas.admin import (
+    CardSynonymsIn,
     CategoryAdminOut,
     CategoryIn,
     CategoryPatch,
     ClarificationOptionIn,
     EmptySearchRow,
+    FormFieldIn,
     FreeFormAdminOut,
     PilotMetrics,
     ReclassifyIn,
@@ -31,6 +34,7 @@ from portal.schemas.admin import (
 from portal.schemas.common import OkResponse, Page
 from portal.search import holder
 from portal.search.text import normalize
+from portal.seed.catalog_structure import BUSINESS_UNITS, PROFILE_FIELDS
 from portal.services import reports
 from portal.services.tickets import to_short
 
@@ -52,6 +56,13 @@ async def audit(
 
 def jsonable(data: dict[str, Any]) -> dict[str, Any]:
     return {k: (v.isoformat() if isinstance(v, date | datetime) else v) for k, v in data.items()}
+
+
+def _reject_nulls(changes: dict[str, Any], nullable: set[str]) -> None:
+    """В PATCH null допустим только для необязательных полей, иначе запись упадёт в БД."""
+    for key, value in changes.items():
+        if value is None and key not in nullable:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Поле {key} не может быть пустым")
 
 
 # --- категории ---
@@ -89,6 +100,7 @@ async def patch_category(
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Категория не найдена")
     changes = body.model_dump(exclude_unset=True)
+    _reject_nulls(changes, {"description", "icon"})
     for key, value in changes.items():
         setattr(row, key, value)
     await audit(session, user, "update", "category", row.id, changes)
@@ -114,17 +126,60 @@ async def delete_category(
 # --- услуги ---
 
 
-def _check_form(schema: dict[str, Any]) -> None:
-    fields = schema.get("fields")
+def _form_error(index: int, raw: Any, exc: ValidationError) -> str:
+    problems = []
+    for err in exc.errors():
+        if err["type"] == "value_error":
+            problems.append(str(err["ctx"]["error"]))
+        else:
+            where = ".".join(str(p) for p in err["loc"])
+            problems.append(f"{where}: {err['msg']}" if where else err["msg"])
+    name = raw.get("name") if isinstance(raw, dict) else None
+    return f"Поле формы №{index + 1}{f' ({name})' if name else ''}: {'; '.join(problems)}"
+
+
+def _checked_form(schema: Any, external_url: str | None) -> dict[str, Any]:
+    """Проверка form_schema. В форму услуги без внешней ссылки добавляются недостающие поля профиля:
+    ФИО, телефон, подразделение и бизнес-единица уходят в заявку сами (ФТ-26)."""
+    fields = schema.get("fields") if isinstance(schema, dict) else None
     if not isinstance(fields, list):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "form_schema.fields должен быть списком")
     names = set()
-    for f in fields:
-        if not isinstance(f, dict) or not f.get("name") or not f.get("type"):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "У каждого поля нужны name и type")
+    for index, f in enumerate(fields):
+        try:
+            FormFieldIn.model_validate(f)
+        except ValidationError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _form_error(index, f, exc)) from exc
         if f["name"] in names:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Поле {f['name']} повторяется")
         names.add(f["name"])
+    if external_url:
+        return schema
+    missing = [dict(f) for f in PROFILE_FIELDS if f["name"] not in names]
+    return {**schema, "fields": missing + fields}
+
+
+async def _checked_units(session: AsyncSession, units: list[str] | None) -> list[str] | None:
+    """Пустой список - услуга для всех. Опечатка в коде сделала бы услугу недоступной всем сотрудникам."""
+    if not units:
+        return None
+    in_org = (await session.scalars(select(Employee.business_unit).distinct())).all()
+    known = set(BUSINESS_UNITS) | set(in_org)
+    unknown = [u for u in units if u not in known]
+    if unknown:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"Неизвестная бизнес-единица: {', '.join(unknown)}"
+        )
+    return list(dict.fromkeys(units))
+
+
+async def _check_name(session: AsyncSession, name: str, service_id: int | None = None) -> None:
+    """Каждая услуга в каталоге один раз (ФТ-13): среди опубликованных названия не повторяются."""
+    # Сравнение в Python: lower() в PostgreSQL зависит от локали базы и может не знать кириллицу
+    rows = (await session.execute(select(Service.id, Service.name).where(Service.is_active.is_(True)))).all()
+    wanted = name.strip().casefold()
+    if any(sid != service_id and other.strip().casefold() == wanted for sid, other in rows):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Услуга с таким названием уже есть в каталоге")
 
 
 @router.get("/services", response_model=Page[ServiceAdminOut])
@@ -164,8 +219,12 @@ async def create_service(
         raise HTTPException(status.HTTP_409_CONFLICT, "Услуга с таким кодом уже есть")
     if await session.get(Category, body.category_id) is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Категория не найдена")
-    _check_form(body.form_schema)
-    row = Service(**body.model_dump())
+    if body.is_active:
+        await _check_name(session, body.name)
+    data = body.model_dump()
+    data["form_schema"] = _checked_form(body.form_schema, body.external_url)
+    data["business_units"] = await _checked_units(session, body.business_units)
+    row = Service(**data)
     session.add(row)
     await session.flush()
     await audit(session, user, "create", "service", row.id, {"code": body.code, "name": body.name})
@@ -185,10 +244,18 @@ async def patch_service(
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Услуга не найдена")
     changes = body.model_dump(exclude_unset=True)
+    _reject_nulls(changes, {"description", "business_units", "external_url", "itilium_service_code"})
     if "category_id" in changes and await session.get(Category, changes["category_id"]) is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Категория не найдена")
-    if "form_schema" in changes:
-        _check_form(changes["form_schema"])
+    if changes.get("is_active", row.is_active) and ("name" in changes or not row.is_active):
+        await _check_name(session, changes.get("name", row.name), row.id)
+    external_url = changes.get("external_url", row.external_url)
+    if "form_schema" in changes or ("external_url" in changes and not external_url):
+        # Внешнюю ссылку убрали - форма становится обычной и получает поля профиля
+        schema = changes.get("form_schema", row.form_schema or {"fields": []})
+        changes["form_schema"] = _checked_form(schema, external_url)
+    if "business_units" in changes:
+        changes["business_units"] = await _checked_units(session, changes["business_units"])
     for key, value in changes.items():
         setattr(row, key, value)
     await audit(session, user, "update", "service", row.id, changes)
@@ -219,6 +286,28 @@ async def deactivate_service(
 # --- словарь синонимов ---
 
 
+def _card_synonyms(service: Service) -> list[SynonymOut]:
+    return [
+        SynonymOut(id=None, term=term, service_id=service.id, source="card")
+        for term in service.synonyms or []
+    ]
+
+
+async def _check_duplicate(
+    session: AsyncSession, term: str, service_id: int | None, synonym_id: int | None = None
+) -> None:
+    query = select(Synonym.id).where(
+        Synonym.term == term, Synonym.service_id.is_not_distinct_from(service_id)
+    )
+    if synonym_id is not None:
+        query = query.where(Synonym.id != synonym_id)
+    if await session.scalar(query.limit(1)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Такой синоним уже есть")
+    service = await session.get(Service, service_id) if service_id is not None else None
+    if service is not None and term in {normalize(s) for s in service.synonyms or []}:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Такой синоним уже есть в карточке услуги")
+
+
 async def _validate_synonym(
     session: AsyncSession,
     service_id: int | None,
@@ -237,16 +326,48 @@ async def _validate_synonym(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Услуга не найдена")
 
 
-@router.get("/synonyms", response_model=list[SynonymOut])
+@router.get(
+    "/synonyms",
+    response_model=list[SynonymOut],
+    summary="Словарь синонимов вместе со стартовыми синонимами из карточек услуг",
+)
 async def list_synonyms(
     service_id: int | None = None,
     user: CurrentUser = Depends(dictionary_admin),
     session: AsyncSession = Depends(get_session),
 ):
-    query = select(Synonym).order_by(Synonym.term)
+    query = select(Synonym)
+    services = select(Service).where(Service.is_active.is_(True))
     if service_id:
         query = query.where(Synonym.service_id == service_id)
-    return (await session.scalars(query)).all()
+        services = select(Service).where(Service.id == service_id)
+    items = [SynonymOut.model_validate(row) for row in (await session.scalars(query)).all()]
+    for service in (await session.scalars(services)).all():
+        items.extend(_card_synonyms(service))
+    return sorted(items, key=lambda s: (s.term, s.source))
+
+
+@router.put(
+    "/services/{service_id}/synonyms",
+    response_model=list[SynonymOut],
+    summary="Стартовые синонимы в карточке услуги: правит 1-я линия",
+)
+async def put_card_synonyms(
+    service_id: int,
+    body: CardSynonymsIn,
+    user: CurrentUser = Depends(dictionary_admin),
+    session: AsyncSession = Depends(get_session),
+):
+    row = await session.get(Service, service_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Услуга не найдена")
+    terms = list(dict.fromkeys(term for term in map(normalize, body.synonyms) if term))
+    before = list(row.synonyms or [])
+    await audit(session, user, "update", "service_synonyms", row.id, {"before": before, "after": terms})
+    row.synonyms = terms
+    await session.commit()
+    holder.invalidate()
+    return _card_synonyms(row)
 
 
 @router.post("/synonyms", response_model=SynonymOut, status_code=201)
@@ -259,13 +380,7 @@ async def create_synonym(
     term = normalize(body.term)
     if not term:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Пустой синоним")
-    duplicate = await session.scalar(
-        select(Synonym.id).where(
-            Synonym.term == term, Synonym.service_id.is_not_distinct_from(body.service_id)
-        )
-    )
-    if duplicate:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Такой синоним уже есть")
+    await _check_duplicate(session, term, body.service_id)
     row = Synonym(
         term=term,
         service_id=body.service_id,
@@ -291,6 +406,7 @@ async def patch_synonym(
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Синоним не найден")
     changes = body.model_dump(exclude_unset=True)
+    _reject_nulls(changes, {"service_id", "clarification_options"})
     service_id = changes.get("service_id", row.service_id)
     needs = changes.get("needs_clarification", row.needs_clarification)
     options = (
@@ -299,8 +415,12 @@ async def patch_synonym(
         else [ClarificationOptionIn(**o) for o in row.clarification_options]
     )
     await _validate_synonym(session, service_id, needs, options)
-    if "term" in changes:
-        row.term = normalize(changes["term"])
+    term = normalize(changes["term"]) if "term" in changes else row.term
+    if not term:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Пустой синоним")
+    if term != row.term or service_id != row.service_id:
+        await _check_duplicate(session, term, service_id, row.id)
+    row.term = term
     row.service_id = service_id
     row.needs_clarification = needs
     row.clarification_options = [o.model_dump() for o in options]
@@ -400,10 +520,13 @@ async def empty_searches(
     date_from: date | None = None,
     date_to: date | None = None,
     limit: int = Query(100, ge=1, le=1000),
+    source: Literal["search", "autoreply", "all"] = Query(
+        "search", description="search - поиск портала, autoreply - письма без найденной услуги, all - всё"
+    ),
     user: CurrentUser = Depends(dictionary_admin),
     session: AsyncSession = Depends(get_session),
 ):
-    return await reports.empty_searches(session, date_from, date_to, limit)
+    return await reports.empty_searches(session, date_from, date_to, limit, source)
 
 
 @reports_router.get(

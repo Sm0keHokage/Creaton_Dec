@@ -21,7 +21,7 @@ from portal.integrations.gateway.prompt import (
     build_complete_request,
     check_answer,
 )
-from portal.integrations.rag.parsing import extract_values
+from portal.integrations.rag.parsing import extract_values, parse_answer
 from portal.integrations.rag.stub_client import StubRagClient
 from portal.search.index import SearchIndex
 
@@ -109,15 +109,25 @@ class GatewayRagClient(StubRagClient):
             return AssistResult(kind="free_form", suggested_category_id=category)
 
         candidate = next(c for c in candidates if str(c.service_id) == answer["service_id"])
-        by_label = {f.get("label", f["name"]): f["name"] for f in candidate.form_fields}
+        by_label = {f.get("label", f["name"]): f for f in candidate.form_fields}
         values: dict[str, Any] = {}
+        dropped = False
         for item in answer.get("filled_fields") or []:
-            name = by_label.get(item.get("name"))
-            if name and str(item.get("value", "")).strip():
-                values[name] = str(item["value"]).strip()
+            field_def = by_label.get(item.get("name"))
+            raw = str(item.get("value", "")).strip()
+            if field_def is None or not raw:
+                continue
+            # Модель отдаёт строки: приводим к типу поля так же, как ответ на уточняющий вопрос.
+            # Не подошло (не вариант из списка, не дата) - поле спросим у сотрудника
+            try:
+                values[field_def["name"]] = parse_answer(field_def, raw)
+            except ValueError:
+                dropped = True
+                log.info("gateway value does not fit field %s", field_def["name"])
         values = {**extract_values(text, candidate.form_fields), **values}
         values, missing = self._fill(candidate, "", values, request.auto_fields)
         result = self._service_result(candidate, values, missing)
-        if result.kind == "clarify" and answer.get("question"):
+        # Вопрос модели - о других полях, если её значение отброшено: тогда спрашиваем своим вопросом
+        if result.kind == "clarify" and answer.get("question") and not dropped:
             result.question = answer["question"]
         return result

@@ -1,5 +1,6 @@
 """Импорт каталога из выгрузки 2025, дерево Помощника, новости и демо-активность тестовых персон."""
 
+import asyncio
 import logging
 import random
 import uuid
@@ -12,6 +13,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.clock import utcnow
+from portal.config import get_settings
 from portal.models import (
     BotNode,
     Category,
@@ -153,7 +155,14 @@ async def import_catalog(session: AsyncSession, xlsx: Path) -> dict[str, Any]:
         row.imported_requests = total
         row.requests_year = max(row.requests_year, total)
 
-    await session.execute(delete(Synonym).where(Synonym.needs_clarification.is_(True)))
+    # Стартовые уточнения пересоздаются, заведённые 1-й линией через /admin/synonyms остаются
+    await session.execute(
+        delete(Synonym).where(
+            Synonym.needs_clarification.is_(True),
+            Synonym.service_id.is_(None),
+            Synonym.term.in_([item["term"] for item in CLARIFICATIONS]),
+        )
+    )
     for item in CLARIFICATIONS:
         session.add(
             Synonym(
@@ -464,3 +473,12 @@ async def reset_demo(session: AsyncSession) -> None:
         )
     )
     await session.commit()
+    # Строк attachment больше нет - файлы вложений тоже не нужны
+    await asyncio.to_thread(_clear_uploads, get_settings().upload_dir)
+
+
+def _clear_uploads(path: Path) -> None:
+    # Только то, что пишет загрузка вложений: <employee_id>/<uuid>, даже если UPLOAD_DIR указали неудачно
+    for file in path.glob("*/*"):
+        if file.parent.name.isdigit() and len(file.name) == 32 and file.is_file():
+            file.unlink(missing_ok=True)

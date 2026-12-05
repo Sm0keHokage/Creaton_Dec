@@ -86,6 +86,36 @@ def test_validate_errors():
     assert set(exc.value.errors) == {"year", "delivery"}
 
 
+@pytest.mark.parametrize(
+    ("submitted", "message"),
+    [
+        ({"copies": "nan"}, "Нужно число"),
+        ({"copies": "inf"}, "Нужно число"),
+        ({"copies": "1e400"}, "Нужно число"),
+        ({"copies": "0"}, "Не меньше 1"),
+        ({"copies": "-5"}, "Не меньше 1"),
+        ({"copies": "1,5"}, "Нужно целое число"),
+        ({"year": "1"}, "Не меньше 2000"),
+        ({"year": "2027"}, "Не больше 2026"),
+    ],
+)
+def test_number_bounds(submitted, message):
+    with pytest.raises(FormError) as exc:
+        validate_fields(SCHEMA, submitted, fake_user(), today=date(2026, 12, 5))
+    assert exc.value.errors == {next(iter(submitted)): message}
+
+
+def test_number_within_bounds():
+    cleaned = validate_fields(SCHEMA, {"copies": "2", "year": "2026"}, fake_user(), today=date(2026, 12, 5))
+    assert cleaned["copies"] == 2 and cleaned["year"] == 2026
+
+
+def test_number_bounds_for_frontend():
+    fields = {f["name"]: f for f in resolved_fields(SCHEMA, fake_user(), today=date(2026, 12, 5))}
+    assert (fields["year"]["min"], fields["year"]["max"]) == (2000, 2026)
+    assert fields["copies"]["min"] == 1 and fields["copies"]["integer"] is True
+
+
 def test_newbie_rule():
     assert fake_user(hire_date=date.today()).is_newbie()
     assert not fake_user(hire_date=date(2020, 1, 1)).is_newbie()

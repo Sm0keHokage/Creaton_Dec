@@ -83,6 +83,8 @@ def require_module(name: str) -> Callable:
 
 
 async def require_internal_key(x_internal_key: str = Header(default="", alias="X-Internal-Key")) -> None:
-    """Внутренние вызовы: rag-service, обработчик почты Итилиума."""
-    if not hmac.compare_digest(x_internal_key, get_settings().internal_api_key):
+    """Внутренние вызовы: rag-service, обработчик почты Итилиума. Пустой ключ в настройках закрывает их."""
+    expected = get_settings().internal_api_key
+    # Сравниваем байты: на str с не-ASCII символами compare_digest падает с TypeError
+    if not expected or not hmac.compare_digest(x_internal_key.encode(), expected.encode()):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный внутренний ключ")

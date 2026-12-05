@@ -1,0 +1,56 @@
+[
+  {
+    "code": "badge",
+    "name": "Значок «Урожай вклада»",
+    "description": "Металлический значок с гранулой",
+    "price": 30,
+    "sizes": [],
+    "stock": 200,
+    "is_active": true
+  },
+  {
+    "code": "notebook",
+    "name": "Блокнот в клетку",
+    "description": "А5, 96 листов, обложка в цветах бренда",
+    "price": 60,
+    "sizes": [],
+    "stock": 120,
+    "is_active": true
+  },
+  {
+    "code": "mug",
+    "name": "Термокружка",
+    "description": "350 мл, держит тепло 4 часа",
+    "price": 120,
+    "sizes": [],
+    "stock": 60,
+    "is_active": true
+  },
+  {
+    "code": "tshirt",
+    "name": "Футболка",
+    "description": "Хлопок, логотип на груди",
+    "price": 150,
+    "sizes": ["S", "M", "L", "XL"],
+    "stock": 80,
+    "is_active": true
+  },
+  {
+    "code": "hoodie",
+    "name": "Худи",
+    "description": "Тёплое худи с капюшоном",
+    "price": 300,
+    "sizes": ["S", "M", "L", "XL", "XXL"],
+    "stock": 40,
+    "is_active": true
+  },
+  {
+    "code": "backpack",
+    "name": "Рюкзак",
+    "description": "Городской рюкзак с отделением для ноутбука",
+    "price": 400,
+    "sizes": [],
+    "stock": 20,
+    "is_active": true
+  }
+]

@@ -1,5 +1,5 @@
 """Тесты API работают на отдельной БД <имя>_test: она создаётся, мигрируется и наполняется демо-данными.
-Без доступной PostgreSQL API-тесты пропускаются, модульные - выполняются."""
+Без доступной PostgreSQL API-тесты пропускаются (при REQUIRE_DB=1 - падают), модульные - выполняются."""
 
 import asyncio
 import os
@@ -80,7 +80,11 @@ def db_available() -> bool:
 @pytest.fixture(scope="session")
 def database():
     if not db_available():
-        pytest.skip(f"PostgreSQL для тестов недоступна: {_db_error}")
+        message = f"PostgreSQL для тестов недоступна: {_db_error}"
+        # В CI (REQUIRE_DB=1) API-тесты не должны молча пропускаться
+        if os.environ.get("REQUIRE_DB"):
+            pytest.fail(message)
+        pytest.skip(message)
     return True
 
 

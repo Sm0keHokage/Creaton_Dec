@@ -133,3 +133,121 @@ def test_suggest_prefix(index):
 
 def test_search_nonsense_is_empty(index):
     assert not [h for h in index.search("квантовый телепорт") if h.relevance >= 0.5]
+
+
+@pytest.mark.parametrize("query", ["машину", "машины", "заказать машину"])
+def test_clarification_in_any_word_form(index, query):
+    clar = index.clarifications_for(query)
+    assert [o.label for o in clar[0].options] == ["Автомобиль", "Виртуальная машина"]
+    found = top(index, query)
+    assert index.ids["office_car"] in found and index.ids["tech_vm"] in found
+
+
+def test_clarification_cooler_word_form(index):
+    clar = index.clarifications_for("кулера")
+    assert [o.label for o in clar[0].options] == ["Вода для кулера", "Вентилятор компьютера"]
+
+
+@pytest.mark.parametrize(
+    ("query", "other"),
+    [
+        ("виртуальная машина", "office_car"),
+        ("кулер для воды", "broken_hardware"),
+        ("вода для кулера", "broken_hardware"),
+    ],
+)
+def test_no_clarification_when_query_already_chooses(index, query, other):
+    assert index.clarifications_for(query) == []
+    assert not [h for h in index.search(query) if h.service_id == index.ids[other] and h.exact]
+
+
+def test_no_clarification_without_ambiguous_word(index):
+    assert index.clarifications_for("принтер") == []
+
+
+def test_exact_hits(index):
+    water = [h for h in index.exact_hits("Вода") if h.service_id == index.ids["office_water"]]
+    assert water and water[0].relevance == 1.0 and water[0].exact
+    machine = {h.service_id for h in index.exact_hits("машину")}
+    assert machine == {index.ids["office_car"], index.ids["tech_vm"]}
+    assert index.exact_hits("квантовый телепорт") == []
+
+
+class FakeRag:
+    def __init__(self, hits: list[Hit]):
+        self.hits = hits
+
+    async def search(self, query: str, limit: int, prefix: bool = False) -> list[Hit]:
+        return self.hits
+
+
+async def test_rag_exact_match_gets_full_relevance(index, monkeypatch):
+    """rag-service отметил точное совпадение с косинусной близостью 0,93 - по ФТ-7 это 1,0."""
+    from portal.services import search as search_service
+
+    water, printer = index.ids["office_water"], index.ids["broken_printer"]
+    rag_hits = [Hit(water, 0.93, exact=True), Hit(printer, 0.7)]
+    monkeypatch.setattr(search_service, "get_http_rag", lambda: FakeRag(rag_hits))
+    hits, fallback = await search_service.find_hits(index, "хочется попить", 5, False, 1.0)
+    by_id = {h.service_id: h for h in hits}
+    assert not fallback
+    assert by_id[water].relevance == 1.0 and by_id[water].exact
+    assert by_id[printer].relevance == 0.7 and not by_id[printer].exact
+    assert rag_hits[0].relevance == 0.93  # ответ клиента не меняется
+
+
+async def test_rag_result_gets_portal_dictionary_matches(index, monkeypatch):
+    """Синоним из словаря портала находит услугу, даже если rag-service её ещё не знает."""
+    from portal.services import search as search_service
+
+    printer = index.ids["broken_printer"]
+    monkeypatch.setattr(search_service, "get_http_rag", lambda: FakeRag([Hit(printer, 1.4)]))
+    hits, _ = await search_service.find_hits(index, "впн", 5, False, 1.0)
+    by_id = {h.service_id: h for h in hits}
+    rdp = by_id[index.ids["access_rdp"]]
+    assert rdp.relevance == 1.0 and rdp.exact and rdp.matched_term == "впн"
+    assert by_id[printer].relevance == 1.0 and not by_id[printer].exact
+
+
+def test_nearest_five_by_relevance():
+    """ИИ-2: популярная услуга с низкой релевантностью не вытесняет из выдачи более близкую."""
+    from portal.services.search import nearest
+
+    hits = [Hit(1, 1.0, exact=True), Hit(2, 0.9), Hit(3, 0.9), Hit(4, 0.85), Hit(5, 0.85), Hit(6, 0.4)]
+    ranked = rank(hits, {6: 1.0}, {6}, set(), False, Weights())
+    assert ranked[0].service_id == 6  # по оценке ФТ-7 она первая
+    chosen = nearest(ranked, 5)
+    assert [r.service_id for r in chosen] == [1, 2, 3, 4, 5]
+
+
+def test_with_exact_puts_exact_match_first():
+    # Автоответ берёт первый хит: точное совпадение своего индекса не должно остаться за хитом rag-service
+    from portal.services.search import with_exact
+
+    merged = with_exact([Hit(1, 0.8), Hit(2, 0.97), Hit(3, 0.93, exact=True)], [Hit(4, 0.4, exact=True)])
+    assert [h.service_id for h in merged] == [3, 4, 2, 1]
+    assert merged[0].relevance == 1.0
+
+
+def test_letter_body_drops_signature_and_quote():
+    from portal.services.autoreply import AUTO_SUBJECT, letter_body
+
+    letter = "Добрый день! Принтер не печатает.\n--\nС уважением, Иванов И.И., тел. 123-45-67"
+    assert letter_body(letter) == "Добрый день! Принтер не печатает."
+    assert letter_body("Не работает VPN\n\nС уважением,\nПетров") == "Не работает VPN"
+    assert letter_body("Нужен доступ\n> старое письмо") == "Нужен доступ"
+    assert AUTO_SUBJECT.match("Автоматический ответ: Re: принтер")
+    assert not AUTO_SUBJECT.match("Не печатает принтер")
+
+
+@pytest.mark.parametrize("query", ["доступ в машинный зал", "машинное обучение", "кулерный блок"])
+def test_adjective_is_not_ambiguous_term(index, query):
+    # Основа Snowball у «машинный» и «машина» одна, но прилагательное - не «машина»
+    assert index.clarifications_for(query) == []
+
+
+@pytest.mark.parametrize("query", ["нужна машина до вокзала", "еду за машиной"])
+def test_service_words_do_not_choose_option(index, query):
+    # «до» из примера «машина до аэропорта» не выбирает «Автомобиль»: нужны кнопки
+    clar = index.clarifications_for(query)
+    assert [o.label for o in clar[0].options] == ["Автомобиль", "Виртуальная машина"]

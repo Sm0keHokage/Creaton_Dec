@@ -34,6 +34,10 @@ class ServiceCard(ApiModel):
     is_favorite: bool = False
     popularity: float = 0.0
     is_top: bool = Field(False, description="«Часто заказывают» - топ-3 категории")
+    business_units: list[str] | None = Field(None, description="Коды бизнес-единиц; пусто - услуга для всех")
+    available: bool = Field(
+        True, description="Сотрудник может оформить услугу: она открыта для его бизнес-единицы"
+    )
 
 
 class FormField(ApiModel):
@@ -48,11 +52,14 @@ class FormField(ApiModel):
     profile_key: str | None = None
     value: Any = None
     hidden: bool = False
+    min: int | float | None = Field(None, description="Для type=number: наименьшее значение")
+    max: int | float | None = Field(None, description="Для type=number: наибольшее значение")
+    integer: bool = False
 
 
 class ServiceDetail(ServiceCard):
     description: str | None = None
-    business_units: list[str] | None = None
+    unavailable_reason: str | None = Field(None, description="Почему нельзя оформить, если available=false")
     form: list[FormField]
     breadcrumbs: list[dict[str, Any]]
     free_form_hint: str = "Не нашли? Опишите своими словами"

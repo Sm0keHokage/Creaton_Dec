@@ -164,7 +164,7 @@ export function CoffeePage() {
       {mode !== 'rules' && mode !== 'settings' && outcome?.status !== 'skipped' && current.enabled && !current.paused && current.pair && mode !== 'pair' && current.pair.status === 'proposed' && !current.pair.meeting_at ? (
         <Found pair={current.pair} onOpen={() => setMode('pair')} onSettings={() => setMode('settings')} />
       ) : null}
-      {mode !== 'rules' && mode !== 'settings' && outcome?.status !== 'skipped' && pair && pair.status !== 'skipped' && (mode === 'pair' || pair.meeting_at || pair.ask_met || pair.status === 'done' || pair.status === 'scheduled') ? (
+      {mode !== 'rules' && mode !== 'settings' && outcome?.status !== 'skipped' && pair && (pair.status !== 'skipped' || pair.ask_met) && (mode === 'pair' || pair.meeting_at || pair.ask_met || pair.status === 'done' || pair.status === 'scheduled') ? (
         <PairView
           pair={pair}
           hint={current.hint}

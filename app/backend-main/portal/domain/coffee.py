@@ -7,3 +7,5 @@ class Candidate:
     department_id: int | None
     format: str
     priority: bool
+    # Площадка в нижнем регистре: очную пару составляем только на одной
+    site: str | None = None

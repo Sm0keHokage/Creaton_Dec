@@ -26,10 +26,12 @@ from portal.schemas.recognition import (
     ProfileCoffee,
     QuarterCloseOut,
     QuarterThanks,
+    ReasonOut,
     ThanksCheckIn,
     ThanksCheckOut,
     ThanksCreate,
     ThanksOut,
+    ThanksReasonsOut,
     ThanksUpdate,
 )
 from portal.services import leaders
@@ -126,13 +128,13 @@ async def mine(
     )
 
 
-@router.get("/thanks/reasons", summary="Основания благодарности")
-async def reasons(user: CurrentUser = Depends(get_current_user)) -> dict:
-    return {
-        "reasons": [{"code": k, "label": v} for k, v in svc.REASONS.items()],
-        "manager_reason": {"code": svc.MANAGER_REASON[0], "label": svc.MANAGER_REASON[1]},
-        "min_chars": get_settings().thanks_min_chars,
-    }
+@router.get("/thanks/reasons", response_model=ThanksReasonsOut, summary="Основания благодарности")
+async def reasons(user: CurrentUser = Depends(get_current_user)):
+    return ThanksReasonsOut(
+        reasons=[ReasonOut(code=k, label=v) for k, v in svc.REASONS.items()],
+        manager_reason=ReasonOut(code=svc.MANAGER_REASON[0], label=svc.MANAGER_REASON[1]),
+        min_chars=get_settings().thanks_min_chars,
+    )
 
 
 @router.get("/feed", response_model=Page[ThanksOut], summary="Лента признания")
@@ -233,7 +235,9 @@ async def profile(
                 participant=bool(coffee_profile and coffee_profile.enabled),
                 new_acquaintances=await new_acquaintances(session, employee.id),
             )
-    blocked = None if is_me else svc.blocked_message(user.employee, employee)
+    blocked = None
+    if not is_me:
+        blocked = svc.blocked_message(user.employee, employee, await svc.department_map(session))
     return EmployeeProfile(
         employee=svc.employee_short(employee),
         is_me=is_me,
@@ -314,7 +318,7 @@ async def reject(
     "/hr/grains/reasons", response_model=list[str], summary="Основания ручного начисления по регламенту"
 )
 async def manual_reasons(user: CurrentUser = Depends(hr_only)):
-    return svc.MANUAL_REASONS
+    return get_settings().manual_grant_reason_list
 
 
 async def _grant_out(session: AsyncSession, rows) -> list[ManualGrantOut]:
@@ -371,4 +375,13 @@ async def close_quarter(
 ):
     if len(quarter) != 7 or quarter[4:6] != "-Q" or quarter[-1] not in "1234" or not quarter[:4].isdigit():
         raise HTTPException(422, "Квартал в формате 2026-Q4")
-    return QuarterCloseOut(**await svc.release_quarter(session, quarter))
+    # Строки вида 2026-Q4 сравниваются в хронологическом порядке
+    current = svc.current_quarter()
+    if quarter > current:
+        raise HTTPException(422, "Квартал ещё не начался")
+    # ФТ-34: итоги подводятся после окончания квартала; досрочно - только на демо-стенде
+    if quarter == current and get_settings().auth_mode != "demo":
+        raise HTTPException(
+            409, "Квартал ещё не закончился: итоги подводятся автоматически в первый день следующего"
+        )
+    return QuarterCloseOut(**await svc.release_quarter(session, quarter, actor_id=user.id))

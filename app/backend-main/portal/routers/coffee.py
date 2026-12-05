@@ -27,7 +27,8 @@ router = APIRouter(prefix="/coffee", tags=["Кофе-встречи"], dependenc
 
 
 def _error(exc: RecognitionError) -> HTTPException:
-    return HTTPException(exc.status_code, exc.detail)
+    detail = {"detail": exc.detail, "errors": exc.errors} if exc.errors else exc.detail
+    return HTTPException(exc.status_code, detail)
 
 
 @router.get("/profile", response_model=CoffeeProfileOut, summary="Настройки участия")
@@ -78,7 +79,7 @@ async def propose_time(
 @router.post(
     "/{pair_id}/met",
     response_model=CoffeePairOut,
-    summary="«Встреча состоялась?» После «да» можно поблагодарить коллегу",
+    summary="«Встреча состоялась?» Отвечает каждый участник после времени встречи",
 )
 async def met(
     pair_id: int,
@@ -148,7 +149,11 @@ async def post_message(
     dependencies=[Depends(require_roles("portal_admin", "hr_admin"))],
 )
 async def run_match(session: AsyncSession = Depends(get_session)):
-    return MatchOut(**await svc.match(session))
+    # Если подбор уже идёт (плановый или второе нажатие), не ждём его, а сразу отвечаем 409
+    try:
+        return MatchOut(**await svc.match(session, wait=False))
+    except RecognitionError as exc:
+        raise _error(exc) from exc
 
 
 @router.get(

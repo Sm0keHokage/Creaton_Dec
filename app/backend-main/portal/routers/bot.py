@@ -83,7 +83,7 @@ async def free_form(
 ):
     try:
         return await bot_service.free_form_from_dialog(
-            session, user, [h.model_dump() for h in body.history], body.text
+            session, user, [h.model_dump() for h in body.history], body.text, body.suggested_category_id
         )
     except TicketError as exc:
         raise _ticket_error(exc) from exc
@@ -96,6 +96,8 @@ async def operator(
     session: AsyncSession = Depends(get_session),
 ):
     try:
-        return await bot_service.operator(session, user, [h.model_dump() for h in body.history], body.text)
+        return await bot_service.operator(
+            session, user, [h.model_dump() for h in body.history], body.text, body.suggested_category_id
+        )
     except TicketError as exc:
         raise _ticket_error(exc) from exc

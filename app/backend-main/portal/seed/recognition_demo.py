@@ -6,6 +6,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.clock import utcnow
+from portal.config import get_settings
 from portal.models import (
     CoffeeMessage,
     CoffeePair,
@@ -14,68 +15,17 @@ from portal.models import (
     GrainLedger,
     LeaderNomination,
     LeaderStatus,
-    MerchItem,
     MerchOrder,
     Thanks,
 )
+from portal.services.merch import import_merch
 from portal.services.recognition import compute_flags, previous_quarter, quarter_label, quarter_of
-
-MERCH = [
-    {
-        "code": "badge",
-        "name": "Значок «Урожай вклада»",
-        "price": 30,
-        "sizes": [],
-        "stock": 200,
-        "description": "Металлический значок с гранулой",
-    },
-    {
-        "code": "notebook",
-        "name": "Блокнот в клетку",
-        "price": 60,
-        "sizes": [],
-        "stock": 120,
-        "description": "А5, 96 листов, обложка в цветах бренда",
-    },
-    {
-        "code": "mug",
-        "name": "Термокружка",
-        "price": 120,
-        "sizes": [],
-        "stock": 60,
-        "description": "350 мл, держит тепло 4 часа",
-    },
-    {
-        "code": "tshirt",
-        "name": "Футболка",
-        "price": 150,
-        "sizes": ["S", "M", "L", "XL"],
-        "stock": 80,
-        "description": "Хлопок, логотип на груди",
-    },
-    {
-        "code": "hoodie",
-        "name": "Худи",
-        "price": 300,
-        "sizes": ["S", "M", "L", "XL", "XXL"],
-        "stock": 40,
-        "description": "Тёплое худи с капюшоном",
-    },
-    {
-        "code": "backpack",
-        "name": "Рюкзак",
-        "price": 400,
-        "sizes": [],
-        "stock": 20,
-        "description": "Городской рюкзак с отделением для ноутбука",
-    },
-]
 
 TEXTS = {
     "kuz_iva": "Пётр за вечер восстановил доступ к общей папке отдела продаж перед сдачей квартального отчёта "
     "клиенту. Без этого мы бы сорвали срок, а так отчёт ушёл вовремя и клиент продлил договор.",
-    "pet_ego": "Наталья помогла сверить пакеты МСФО по трём дочерним компаниям и нашла расхождение в "
-    "межфирменных расчётах. Благодаря этому закрытие месяца прошло на два дня раньше плана.",
+    "sid_ego": "Наталья помогла сверить взаиморасчёты с тремя крупными клиентами и нашла задвоенные оплаты "
+    "в актах. Благодаря этому мы закрыли спор с клиентом на две недели раньше и сохранили договор.",
     "sid_pet": "Марина подготовила для коммерческой дирекции понятную выгрузку по маржинальности клиентов "
     "из 1С. По ней мы пересмотрели условия по пяти ключевым контрактам и подняли маржу.",
     "ego_kuz": "Дмитрий объяснил нашей группе, как устроены договоры с крупными клиентами, и помог собрать "
@@ -101,24 +51,6 @@ TEXTS = {
 }
 
 
-async def _ensure_merch(session: AsyncSession) -> dict[str, MerchItem]:
-    items = {i.code: i for i in (await session.scalars(select(MerchItem))).all()}
-    for spec in MERCH:
-        row = items.get(spec["code"])
-        if row is None:
-            row = MerchItem(code=spec["code"], name=spec["name"], price=spec["price"])
-            session.add(row)
-            items[spec["code"]] = row
-        row.name = spec["name"]
-        row.description = spec["description"]
-        row.price = spec["price"]
-        row.sizes = spec["sizes"]
-        row.stock = spec["stock"]
-        row.is_active = True
-    await session.flush()
-    return items
-
-
 async def seed_recognition_demo(session: AsyncSession) -> dict:
     """Повторный запуск заменяет демо-данные признания и кофе."""
     for model in (
@@ -132,7 +64,8 @@ async def seed_recognition_demo(session: AsyncSession) -> dict:
         Thanks,
     ):
         await session.execute(delete(model))
-    items = await _ensure_merch(session)
+    # Демо-заказы удалены, поэтому остатки берутся из файла заново
+    items, _ = await import_merch(session, get_settings().merch_catalog, set_stock=True)
     people = {e.ad_login: e for e in (await session.scalars(select(Employee))).all()}
 
     def eid(login: str) -> int:
@@ -171,7 +104,7 @@ async def seed_recognition_demo(session: AsyncSession) -> dict:
     hr = eid("orlova.e")
     released = [
         thanks("kuznetsov.d", "ivanov.p", "beyond_duty", "kuz_iva", pq, "released", pq_time),
-        thanks("petrova.m", "egorova.n", "cross_project", "pet_ego", pq, "released", pq_time),
+        thanks("sidorov.a", "egorova.n", "cross_project", "sid_ego", pq, "released", pq_time),
         thanks("sidorov.a", "petrova.m", "cross_project", "sid_pet", pq, "released", pq_time),
         thanks("egorova.n", "kuznetsov.d", "values", "ego_kuz", pq, "released", pq_time),
         thanks("lebedeva.k", "ivanov.p", "improvement", "leb_iva", pq, "released", pq_time),
@@ -312,6 +245,7 @@ async def seed_recognition_demo(session: AsyncSession) -> dict:
         "belov.k": ("online", "monthly", ["рыбалка"]),
         "petrova.m": ("onsite", "monthly", ["театр"]),
         "gromova.t": ("onsite", "monthly", ["садоводство"]),
+        "pavlov.r": ("onsite", "monthly", ["шахматы"]),
     }
     for login, (fmt, freq, interests) in coffee.items():
         session.add(

@@ -1,22 +1,21 @@
 import uuid
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from portal.clock import utcnow
 from portal.config import get_settings
 from portal.db import session_factory
 from portal.domain.itilium import ItiliumTicket, ItiliumTicketIn
 from portal.integrations.itilium.converters import _to_ticket
-from portal.models import ItiliumStubTicket
+from portal.models import Employee, ItiliumStubTicket, RoleAssignment
 
 # Порядок, в котором заглушка двигает заявку
 STUB_FLOW = ["queued", "assigned", "in_progress", "done"]
-STUB_EXECUTORS = [
-    ("support.ivanov", "Иванов Пётр (1-я линия)"),
-    ("support.smirnova", "Смирнова Анна (2-я линия)"),
-    ("support.kuznetsov", "Кузнецов Олег (рабочие места)"),
-]
+# Исполнители заглушки - сотрудники 1-й линии из оргструктуры, иначе у заявки не будет executor_id
+STUB_EXECUTOR_ROLE = "first_line"
 NUMBER_BASE = 2_100_000
 
 
@@ -25,6 +24,24 @@ class StubItiliumClient:
 
     def __init__(self, progress_minutes: int | None = None):
         self.progress = timedelta(minutes=progress_minutes or get_settings().stub_progress_minutes)
+
+    @staticmethod
+    async def _assign_executor(session: AsyncSession, row: ItiliumStubTicket) -> None:
+        """Исполнитель появляется, когда заявку берут в работу."""
+        if row.executor_login is not None or row.status == "queued":
+            return
+        executors = (
+            await session.execute(
+                select(Employee.ad_login, Employee.fio)
+                .join(RoleAssignment, RoleAssignment.employee_id == Employee.id)
+                .where(RoleAssignment.role == STUB_EXECUTOR_ROLE, Employee.is_active.is_(True))
+                .order_by(Employee.id)
+            )
+        ).all()
+        author = (row.payload or {}).get("employee_login")
+        pool = [e for e in executors if e.ad_login != author] or executors
+        if pool:
+            row.executor_login, row.executor_name = pool[row.id % len(pool)]
 
     async def create_ticket(self, data: ItiliumTicketIn) -> ItiliumTicket:
         async with session_factory()() as session:
@@ -81,9 +98,7 @@ class StubItiliumClient:
                 target = STUB_FLOW[min(steps, len(STUB_FLOW) - 1)]
                 if STUB_FLOW.index(target) > STUB_FLOW.index(row.status):
                     row.status = target
-                    if row.executor_login is None and target != "queued":
-                        login, name = STUB_EXECUTORS[row.id % len(STUB_EXECUTORS)]
-                        row.executor_login, row.executor_name = login, name
+                    await self._assign_executor(session, row)
                     row.updated_at = now
                     changed += 1
             await session.commit()
@@ -101,13 +116,21 @@ class StubItiliumClient:
             ).all()
             return [_to_ticket(r) for r in rows]
 
-    async def add_comment(self, itilium_id: str, author_login: str, text: str) -> ItiliumTicket | None:
+    async def add_comment(
+        self, itilium_id: str, author_login: str, text: str, attachments: list[dict[str, Any]] | None = None
+    ) -> ItiliumTicket | None:
         async with session_factory()() as session:
             row = await session.get(ItiliumStubTicket, int(itilium_id))
             if row is None:
                 return None
             now = utcnow()
-            row.comments = [*row.comments, {"author": author_login, "text": text, "at": now.isoformat()}]
+            entry = {
+                "author": author_login,
+                "text": text,
+                "attachments": attachments or [],
+                "at": now.isoformat(),
+            }
+            row.comments = [*row.comments, entry]
             # Ответ на «Запрос данных» возвращает заявку в работу
             if row.status in ("data_request", "review"):
                 row.status = "in_progress"
@@ -123,5 +146,6 @@ class StubItiliumClient:
                 return
             row.status = status
             row.auto_progress = auto_progress
+            await self._assign_executor(session, row)
             row.updated_at = utcnow()
             await session.commit()

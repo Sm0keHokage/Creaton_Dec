@@ -5,7 +5,21 @@
 """
 
 from portal.domain.search import Clarification, ClarificationOption, Hit, Phrase, ServiceDoc
-from portal.search.text import is_latin_layout_candidate, is_typo_of, normalize, stem, switch_layout, tokens
+from portal.search.text import (
+    STOP_WORDS,
+    is_latin_layout_candidate,
+    is_typo_of,
+    normalize,
+    stem,
+    switch_layout,
+    tokens,
+)
+
+# Окончания падежей существительного после основы Snowball: «машину», «машиной», «кулера». Слово той же
+# основы с другим хвостом - прилагательное («машинный зал», «машинное обучение»), а не неоднозначный термин
+NOUN_ENDINGS = frozenset(
+    ", а, я, ы, и, е, у, ю, о, ой, ей, ою, ею, ом, ем, ам, ям, ами, ями, ах, ях, ов, ев, ь, ью".split(", ")
+)
 
 
 class SearchIndex:
@@ -23,6 +37,35 @@ class SearchIndex:
                     self.exact.setdefault(phrase.text, []).append((doc.id, phrase))
         self.stems = set(self.vocab.values())
         self.clarifications = {normalize(k): v for k, v in (clarifications or {}).items()}
+        # Неоднозначное слово узнаётся в любой форме: «машину», «кулера»
+        self.clarification_stems = {t: tuple(stem(w) for w in t.split()) for t in self.clarifications}
+        # Слова, по которым запрос сам выбирает вариант: название, синонимы и ключевые слова услуги.
+        # Примеры и служебные слова («до», «не») не в счёт: «машина до вокзала» - всё ещё неоднозначно
+        self.option_stems = {
+            o.service_id: {
+                stem(w)
+                for phrase in self.docs[o.service_id].phrases
+                if phrase.field != "example"
+                for w in phrase.words
+                if self._meaningful(w)
+            }
+            for options in self.clarifications.values()
+            for o in options
+            if o.service_id in self.docs
+        }
+
+    @staticmethod
+    def _meaningful(word: str) -> bool:
+        return len(word) > 2 and word not in STOP_WORDS
+
+    @staticmethod
+    def _noun_form(word: str, word_stem: str) -> bool:
+        return word.startswith(word_stem) and word[len(word_stem) :] in NOUN_ENDINGS
+
+    @staticmethod
+    def _same_word(word: str, term_word: str, term_stem: str) -> bool:
+        """Слово запроса - форма слова термина, а не прилагательное от той же основы."""
+        return not SearchIndex._noun_form(term_word, term_stem) or SearchIndex._noun_form(word, term_stem)
 
     # --- подготовка запроса ---
 
@@ -74,17 +117,14 @@ class SearchIndex:
             scores[vocab_word] = score
         return scores
 
-    def search(
-        self, query: str, limit: int = 5, prefix: bool = False, min_relevance: float = 0.0
-    ) -> list[Hit]:
-        words = self.prepare(query)
+    def exact_hits(self, query: str, words: list[str] | None = None) -> list[Hit]:
+        """Точные совпадения с релевантностью 1,0: полное название или синоним и варианты уточнения."""
+        if words is None:
+            words = self.prepare(query)
         if not words:
             return []
-        joined = " ".join(words)
         hits: dict[int, Hit] = {}
-
-        # Полное совпадение с названием или синонимом - релевантность 1,0
-        for text in {joined, normalize(query)}:
+        for text in {" ".join(words), normalize(query)}:
             for service_id, phrase in self.exact.get(text, []):
                 term = phrase.original if phrase.field == "synonym" else None
                 hits[service_id] = Hit(service_id, 1.0, exact=True, matched_term=term)
@@ -97,6 +137,15 @@ class SearchIndex:
                         option.service_id,
                         Hit(option.service_id, 1.0, exact=True, matched_term=clarification.term),
                     )
+        return list(hits.values())
+
+    def search(
+        self, query: str, limit: int = 5, prefix: bool = False, min_relevance: float = 0.0
+    ) -> list[Hit]:
+        words = self.prepare(query)
+        if not words:
+            return []
+        hits = {h.service_id: h for h in self.exact_hits(query, words)}
 
         per_word = [self._word_scores(w, prefix=prefix and i == len(words) - 1) for i, w in enumerate(words)]
         for doc in self.docs.values():
@@ -130,12 +179,32 @@ class SearchIndex:
         return ordered[:limit]
 
     def clarifications_for_words(self, words: list[str]) -> list[Clarification]:
+        stems = [stem(w) for w in words]
         found: list[Clarification] = []
-        joined = " ".join(words)
         for term, options in self.clarifications.items():
-            if term == joined or term in words or (" " in term and f" {term} " in f" {joined} "):
+            term_stems = self.clarification_stems[term]
+            term_words = term.split()
+            size = len(term_stems)
+            start = next(
+                (
+                    i
+                    for i in range(len(stems) - size + 1)
+                    if tuple(stems[i : i + size]) == term_stems
+                    and all(self._same_word(words[i + k], term_words[k], term_stems[k]) for k in range(size))
+                ),
+                None,
+            )
+            if start is None or not size:
+                continue
+            rest = [stem(w) for w in words[:start] + words[start + size :] if self._meaningful(w)]
+            if not self._resolved(rest, options):
                 found.append(Clarification(term=term, options=options))
         return found
+
+    def _resolved(self, rest: list[str], options: list[ClarificationOption]) -> bool:
+        """Остальные слова запроса уже выбрали вариант: «виртуальная машина», «кулер для воды»."""
+        option_stems = [self.option_stems[o.service_id] for o in options if o.service_id in self.option_stems]
+        return any(sum(s in stems for stems in option_stems) == 1 for s in rest)
 
     def clarifications_for(self, query: str) -> list[Clarification]:
         return self.clarifications_for_words(self.prepare(query))

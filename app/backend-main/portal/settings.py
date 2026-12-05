@@ -51,6 +51,19 @@ class Settings(BaseSettings):
     ai_gateway_prompt_source: str = "portal"
     ai_gateway_timeout_s: float = 20.0
 
+    # Почта: stub - письма пишутся в лог, smtp - отправка через SMTP-сервер
+    mail_mode: str = "stub"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "portal@example.local"
+    smtp_starttls: bool = True
+    smtp_ssl: bool = False
+    smtp_timeout_s: float = 10.0
+    # Файл корпоративного CA для проверки сертификата SMTP (по умолчанию - системные CA)
+    smtp_ca_file: str = ""
+
     # Подтягивать оргструктуру и каталог из data/ при каждом запуске migrate (удобно на демо-стенде).
     # Правки каталога через админку для услуг из структуры каталога при этом перезаписываются.
     sync_reference_data: bool = False
@@ -68,6 +81,9 @@ class Settings(BaseSettings):
     search_limit: int = 5
     finance_penalty: float = 0.5
     history_months: int = 6
+    # Поисковая сессия: поиски сотрудника с паузами не дольше N минут, до подачи заявки.
+    # Тот же запрос внутри окна - тот же поиск (смена сортировки, обновление выдачи)
+    search_session_minutes: int = 30
 
     # Внешние ссылки каталога
     idm_url: str = "https://idm.example.local"
@@ -78,6 +94,11 @@ class Settings(BaseSettings):
     upload_dir: Path = Path("/data/uploads")
     upload_max_mb: int = 10
     upload_types: str = "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,text/plain"
+    # Загруженные, но не прикреплённые к заявке: квота на сотрудника и срок хранения
+    # (дольше 7 дней жизни черновика на телефоне, МФТ-11)
+    upload_pending_max_files: int = 20
+    upload_pending_max_mb: int = 100
+    upload_orphan_hours: int = 192
 
     # Web Push
     vapid_public_key: str = ""
@@ -105,6 +126,16 @@ class Settings(BaseSettings):
     thanks_similarity: float = 0.8
     leaders_per_quarter: int = 3
     manual_grant_max: int = 1000
+    # Основания ручного начисления через «;»
+    manual_grant_reasons: str = (
+        "Наставничество;Рационализаторское предложение;Победа в профессиональном конкурсе;"
+        "Участие в корпоративной волонтёрской акции;Особое достижение по решению руководства"
+    )
+    # Какой уровень оргструктуры считается департаментом для ФТ-30: 0 - корень бизнес-единицы,
+    # 1 - его прямые подразделения (дирекции). Допущение до ответа на ОВ-3
+    thanks_department_level: int = 1
+    # Товары мерча: цены, размеры, остатки (python -m portal.cli import-merch)
+    merch_catalog: Path = BASE_DIR / "data" / "merch" / "merch.json"
 
     # Кофе-встречи: без повторов пар за N месяцев
     coffee_repeat_months: int = 6
@@ -119,3 +150,7 @@ class Settings(BaseSettings):
     @property
     def upload_type_set(self) -> set[str]:
         return {t.strip() for t in self.upload_types.split(",") if t.strip()}
+
+    @property
+    def manual_grant_reason_list(self) -> list[str]:
+        return [r.strip() for r in self.manual_grant_reasons.split(";") if r.strip()]
