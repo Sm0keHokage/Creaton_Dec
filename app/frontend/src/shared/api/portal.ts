@@ -18,6 +18,7 @@ import type {
   Nomination,
   NotificationPage,
   Page,
+  PushSubscriptionOut,
   RepeatPrefill,
   SearchResponse,
   ServiceCard,
@@ -31,6 +32,8 @@ import type {
   TicketCreated,
   TicketDraft,
   TicketShort,
+  VapidKey,
+  YearCandidate,
 } from './types.ts'
 
 export function login(adLogin: string) {
@@ -207,6 +210,25 @@ export function notifications(limit = 1) {
   return api<NotificationPage>(`/notifications${query({ limit })}`)
 }
 
+export function vapidKey() {
+  return api<VapidKey>('/push/vapid-public-key')
+}
+
+export function subscribePush(body: {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+  user_agent?: string | null
+}) {
+  return api<PushSubscriptionOut>('/push/subscriptions', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function unsubscribePush(id: number) {
+  return api<{ ok: boolean }>(`/push/subscriptions/${id}`, { method: 'DELETE' })
+}
+
 export function uploadAttachment(file: File) {
   const body = new FormData()
   body.append('file', file)
@@ -378,6 +400,32 @@ export function clarifyThanks(thanksId: number) {
 
 export function excludeThanks(thanksId: number, excluded = true) {
   return api<{ ok: boolean }>(`/team/thanks/${thanksId}/exclude${query({ excluded })}`, { method: 'POST' })
+}
+
+export function leaderApprovals(status = 'sent') {
+  return api<Nomination[]>(`/approvals/leaders${query({ status })}`)
+}
+
+export function decideLeaderApproval(
+  nominationId: number,
+  decision: 'approve' | 'return',
+  comment?: string | null,
+) {
+  return api<Nomination[]>(`/approvals/leaders/${nominationId}`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, comment }),
+  })
+}
+
+export function yearLeaderCandidates(year: number) {
+  return api<YearCandidate[]>(`/approvals/year-candidates${query({ year })}`)
+}
+
+export function chooseYearLeaders(year: number, employeeIds: number[]) {
+  return api<YearCandidate[]>('/approvals/year-leaders', {
+    method: 'POST',
+    body: JSON.stringify({ year, employee_ids: employeeIds }),
+  })
 }
 
 export type { TicketDraft }

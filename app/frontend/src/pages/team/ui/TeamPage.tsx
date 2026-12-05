@@ -3,12 +3,16 @@ import { Link } from 'react-router'
 import { AlertTriangle, Award, CheckCircle2, ChevronRight, Users } from 'lucide-react'
 import { errorText } from '@/shared/api/client.ts'
 import {
+  chooseYearLeaders,
   clarifyThanks,
+  decideLeaderApproval,
   excludeThanks,
+  leaderApprovals,
   nominateLeaders,
   teamDashboard,
+  yearLeaderCandidates,
 } from '@/shared/api/portal.ts'
-import type { Nomination, TeamDashboard, TeamMember, TeamThanks } from '@/shared/api/types.ts'
+import type { Nomination, TeamDashboard, TeamMember, TeamThanks, YearCandidate } from '@/shared/api/types.ts'
 import { routes } from '@/shared/config/routes.ts'
 
 function initials(fio: string) {
@@ -225,6 +229,135 @@ function NominationForm({ data, onChanged }: { data: TeamDashboard; onChanged: (
   )
 }
 
+function ApprovalsPanel() {
+  const [approvals, setApprovals] = useState<Nomination[] | null>(null)
+  const [candidates, setCandidates] = useState<YearCandidate[] | null>(null)
+  const [selected, setSelected] = useState<number[]>([])
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const year = new Date().getFullYear()
+
+  function load() {
+    Promise.allSettled([leaderApprovals('sent'), yearLeaderCandidates(year)]).then(([queue, people]) => {
+      if (queue.status === 'fulfilled') setApprovals(queue.value)
+      if (people.status === 'fulfilled') setCandidates(people.value)
+    })
+  }
+
+  useEffect(load, [year])
+
+  async function decide(item: Nomination, decision: 'approve' | 'return') {
+    const comment = decision === 'return' ? window.prompt('Что вернуть на доработку?') : null
+    if (decision === 'return' && !comment) return
+    setPending(true)
+    setError(null)
+    try {
+      await decideLeaderApproval(item.id, decision, comment)
+      setMessage(decision === 'approve' ? 'Лидер утверждён.' : 'Выбор возвращён руководителю.')
+      load()
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function approveYear() {
+    if (!selected.length) return
+    setPending(true)
+    setError(null)
+    try {
+      await chooseYearLeaders(year, selected)
+      setMessage('Лидеры года утверждены.')
+      setSelected([])
+      load()
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if ((!approvals || approvals.length === 0) && (!candidates || candidates.length === 0)) return null
+
+  return (
+    <section className="rounded-panel bg-white p-4 shadow-card">
+      <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <Award className="size-4 text-brand" /> На утверждении
+      </h2>
+      {message ? <p className="mt-2 text-xs text-brand">{message}</p> : null}
+      {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
+      {approvals?.length ? (
+        <ul className="mt-3 flex flex-col gap-2">
+          {approvals.map((item) => (
+            <li key={item.id} className="rounded-control border border-line p-3">
+              <p className="text-sm font-medium">
+                {item.employee.fio} · {item.quarter}
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Выбор {item.manager.fio}: {item.justification}
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => void decide(item, 'approve')}
+                  className="h-8 rounded-control bg-brand px-3 text-xs font-medium text-white disabled:opacity-60"
+                >
+                  Утвердить
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => void decide(item, 'return')}
+                  className="h-8 rounded-control border border-line px-3 text-xs font-medium disabled:opacity-60"
+                >
+                  Вернуть
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {candidates?.length ? (
+        <div className="mt-4 border-t border-line pt-3">
+          <h3 className="text-xs font-semibold">Лидеры года {year}</h3>
+          <div className="mt-2 flex flex-col gap-1.5">
+            {candidates.map((candidate) => (
+              <label key={candidate.employee.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={candidate.is_year_leader || selected.includes(candidate.employee.id)}
+                  disabled={candidate.is_year_leader}
+                  onChange={(event) =>
+                    setSelected((current) =>
+                      event.target.checked
+                        ? [...current, candidate.employee.id]
+                        : current.filter((id) => id !== candidate.employee.id),
+                    )
+                  }
+                />
+                <span className="flex-1">{candidate.employee.fio}</span>
+                <span className="text-xs text-muted">{candidate.quarters.join(', ')}</span>
+                {candidate.is_year_leader ? <span className="text-[11px] text-brand">лидер года</span> : null}
+              </label>
+            ))}
+          </div>
+          <button
+            type="button"
+            disabled={!selected.length || pending}
+            onClick={() => void approveYear()}
+            className="mt-3 h-8 rounded-control bg-brand px-3 text-xs font-medium text-white disabled:opacity-60"
+          >
+            Утвердить лидеров года
+          </button>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
 export function TeamPage() {
   const [data, setData] = useState<TeamDashboard | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -259,6 +392,9 @@ export function TeamPage() {
         <p className="mt-3 rounded-panel bg-white p-4 text-sm text-muted shadow-card">
           Дашборд доступен руководителю. {error}
         </p>
+        <div className="mt-3">
+          <ApprovalsPanel />
+        </div>
         <Link to={routes.thanks} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-brand">
           В ленту признания <ChevronRight className="size-4" />
         </Link>
@@ -281,6 +417,8 @@ export function TeamPage() {
           В признание
         </Link>
       </div>
+
+      <ApprovalsPanel />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-panel bg-white p-4 shadow-card">

@@ -141,6 +141,10 @@ export type NotificationPage = Page<{
   created_at: string
 }> & { unread: number }
 
+export type VapidKey = { public_key: string | null; enabled: boolean }
+
+export type PushSubscriptionOut = { id: number; endpoint: string; created_at: string }
+
 export type EmployeeShort = {
   id: number
   fio: string
@@ -260,6 +264,12 @@ export type TeamDashboard = {
   items: TeamThanks[]
   nominations: Nomination[]
   leaders_limit: number
+}
+
+export type YearCandidate = {
+  employee: EmployeeShort
+  quarters: string[]
+  is_year_leader: boolean
 }
 
 export type BannerAction = {
