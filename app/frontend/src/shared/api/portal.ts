@@ -27,6 +27,7 @@ import type {
   TeamDashboard,
   Thanks,
   ThanksCheck,
+  ThanksRecipient,
   ThanksReasons,
   Ticket,
   TicketCreated,
@@ -289,6 +290,10 @@ export function feed(limit = 20) {
 
 export function thanksReasons() {
   return api<ThanksReasons>('/thanks/reasons')
+}
+
+export function thanksRecipients() {
+  return api<ThanksRecipient[]>('/thanks/recipients')
 }
 
 export function checkThanks(body: {

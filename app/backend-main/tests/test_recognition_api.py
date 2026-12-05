@@ -59,6 +59,11 @@ async def test_thanks_to_merch_path(client, as_user):
             ticket = detail
             break
     assert ticket is not None
+    recipients = (await client.get("/api/thanks/recipients", headers=sender)).json()
+    assert any(
+        row["employee"]["id"] == ticket["executor_id"] and row["ticket_id"] == ticket["id"]
+        for row in recipients
+    )
     created = await client.post(
         "/api/thanks",
         json={"ticket_id": ticket["id"], "reason": "beyond_duty", "text": LONG_TEXT},

@@ -175,6 +175,16 @@ export type Thanks = {
   released_at: string | null
 }
 
+export type ThanksRecipient = {
+  employee: EmployeeShort
+  ticket_id: number
+  ticket_number: string | null
+  ticket_title: string
+  closed_at: string | null
+  can_thank: boolean
+  blocked_message: string | null
+}
+
 export type ThanksReasons = {
   reasons: { code: string; label: string }[]
   manager_reason: { code: string; label: string }

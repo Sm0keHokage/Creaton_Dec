@@ -6498,6 +6498,91 @@
         }
       }
     },
+    "/api/thanks/recipients": {
+      "get": {
+        "tags": [
+          "Признание"
+        ],
+        "summary": "Кого можно поблагодарить: исполнители выполненных заявок сотрудника",
+        "operationId": "recipients_api_thanks_recipients_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ThanksRecipientOut"
+                  },
+                  "type": "array",
+                  "title": "Response Recipients Api Thanks Recipients Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Действие невозможно",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужно войти",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не найдено или модуль выключен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием, например не хватает гранул",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка в данных: в errors - тексты по полям",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/feed": {
       "get": {
         "tags": [
@@ -16859,6 +16944,67 @@
           "min_chars"
         ],
         "title": "ThanksReasonsOut"
+      },
+      "ThanksRecipientOut": {
+        "properties": {
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeShort"
+          },
+          "ticket_id": {
+            "type": "integer",
+            "title": "Ticket Id"
+          },
+          "ticket_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Number"
+          },
+          "ticket_title": {
+            "type": "string",
+            "title": "Ticket Title"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "can_thank": {
+            "type": "boolean",
+            "title": "Can Thank"
+          },
+          "blocked_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employee",
+          "ticket_id",
+          "ticket_title",
+          "can_thank"
+        ],
+        "title": "ThanksRecipientOut"
       },
       "ThanksUpdate": {
         "properties": {

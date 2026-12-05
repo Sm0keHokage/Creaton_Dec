@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { Award, ChevronRight, Coffee, Gift, Heart, Search, Sprout } from 'lucide-react'
+import { Award, ChevronRight, Coffee, Gift, Heart, Sprout } from 'lucide-react'
 import { errorText } from '@/shared/api/client.ts'
 import {
   checkThanks,
@@ -19,6 +19,7 @@ import {
   searchEmployees,
   setMerchOrderStatus,
   thanksReasons,
+  thanksRecipients,
 } from '@/shared/api/portal.ts'
 import type {
   EmployeeShort,
@@ -28,6 +29,7 @@ import type {
   MerchPage,
   Thanks,
   ThanksCheck,
+  ThanksRecipient,
   ThanksReasons,
 } from '@/shared/api/types.ts'
 import { routes } from '@/shared/config/routes.ts'
@@ -104,9 +106,8 @@ function NewThanks({
   coffeePairId: number | null
   onCreated: () => void
 }) {
-  const [query, setQuery] = useState('')
-  const [people, setPeople] = useState<EmployeeShort[]>([])
-  const [recipient, setRecipient] = useState<EmployeeShort | null>(null)
+  const [recipients, setRecipients] = useState<ThanksRecipient[] | null>(null)
+  const [selected, setSelected] = useState<ThanksRecipient | null>(null)
   const [reason, setReason] = useState('')
   const [text, setText] = useState('')
   const [check, setCheck] = useState<ThanksCheck | null>(null)
@@ -115,26 +116,23 @@ function NewThanks({
   const [pending, setPending] = useState(false)
 
   const currentReason = reason || reasons?.reasons[0]?.code || reasons?.manager_reason.code || ''
-  const visiblePeople = query.trim().length >= 2 ? people : []
 
   useEffect(() => {
-    const value = query.trim()
-    if (value.length < 2) return
     let cancelled = false
-    const timer = window.setTimeout(() => {
-      searchEmployees(value)
-        .then((rows) => {
-          if (!cancelled) setPeople(rows)
-        })
-        .catch(() => {
-          if (!cancelled) setPeople([])
-        })
-    }, 220)
+    thanksRecipients()
+      .then((rows) => {
+        if (!cancelled) setRecipients(rows)
+      })
+      .catch((reasonValue: unknown) => {
+        if (!cancelled) setError(errorText(reasonValue))
+      })
     return () => {
       cancelled = true
-      window.clearTimeout(timer)
     }
-  }, [query])
+  }, [])
+
+  const effective =
+    selected ?? recipients?.find((row) => row.ticket_id === ticketId) ?? null
 
   const minChars = check?.min_chars ?? reasons?.min_chars ?? 100
   const remaining = Math.max(minChars - text.trim().length, 0)
@@ -145,10 +143,10 @@ function NewThanks({
     setError(null)
     setMessage(null)
     const body = {
-      recipient_id: recipient?.id ?? null,
+      recipient_id: effective?.employee.id ?? null,
       reason: currentReason,
       text,
-      ticket_id: ticketId,
+      ticket_id: effective?.ticket_id ?? ticketId,
       coffee_pair_id: coffeePairId,
     }
     try {
@@ -161,8 +159,7 @@ function NewThanks({
       const created = await createThanks(body)
       setMessage(`Благодарность отправлена: ${created.recipient.fio}. Статус — ${created.status_label}.`)
       setText('')
-      setRecipient(null)
-      setQuery('')
+      setSelected(null)
       setCheck(null)
       onCreated()
     } catch (reasonValue) {
@@ -185,60 +182,65 @@ function NewThanks({
         </p>
       ) : null}
 
-      {!ticketId && !coffeePairId ? (
+      {!coffeePairId ? (
         <div>
-          <label className="text-sm font-medium" htmlFor="recipient">
-            Кого благодарим
-          </label>
-          {recipient ? (
-            <div className="mt-2 flex items-center justify-between rounded-control border border-brand bg-brand-soft px-3 py-2">
-              <span className="flex items-center gap-2 text-sm">
-                <Avatar name={recipient.fio} />
-                <span>
-                  <span className="block font-medium">{recipient.fio}</span>
-                  <span className="block text-xs text-muted">{recipient.department ?? recipient.business_unit}</span>
+          <label className="text-sm font-medium">Кого благодарим</label>
+          <p className="mt-1 text-xs text-muted">Выберите коллегу, который выполнил вашу заявку.</p>
+          {effective ? (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-control border border-brand bg-brand-soft px-3 py-2">
+              <span className="flex min-w-0 items-center gap-2 text-sm">
+                <Avatar name={effective.employee.fio} />
+                <span className="min-w-0">
+                  <span className="block font-medium">{effective.employee.fio}</span>
+                  <span className="block truncate text-xs text-muted">
+                    {effective.employee.position ?? effective.employee.department} · заявка № {effective.ticket_number ?? effective.ticket_id}
+                  </span>
+                  <span className="block truncate text-xs text-muted">{effective.ticket_title}</span>
                 </span>
               </span>
-              <button type="button" className="text-xs text-brand" onClick={() => setRecipient(null)}>
-                Изменить
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="mt-2 flex items-center gap-2 rounded-control border border-line px-3">
-                <Search className="size-4 text-muted" />
-                <input
-                  id="recipient"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Фамилия или имя коллеги"
-                  className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none"
-                />
-              </div>
-              {visiblePeople.length ? (
-                <ul className="mt-2 overflow-hidden rounded-control border border-line">
-                  {visiblePeople.map((person) => (
-                    <li key={person.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRecipient(person)
-                          setPeople([])
-                          setQuery('')
-                        }}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-canvas"
-                      >
-                        <Avatar name={person.fio} />
-                        <span>
-                          <span className="block font-medium">{person.fio}</span>
-                          <span className="block text-xs text-muted">{person.department ?? person.business_unit}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              {!ticketId ? (
+                <button type="button" className="shrink-0 text-xs text-brand" onClick={() => setSelected(null)}>
+                  Изменить
+                </button>
               ) : null}
-            </>
+            </div>
+          ) : recipients === null ? (
+            <p className="mt-2 text-sm text-muted">Загружаем выполненные заявки…</p>
+          ) : recipients.length === 0 ? (
+            <p className="mt-2 rounded-control bg-canvas px-3 py-2 text-sm text-muted">
+              Пока нет выполненных заявок. Поблагодарить можно после того, как исполнитель закроет заявку.
+            </p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-2">
+              {recipients.map((row) => {
+                const active = selected?.employee.id === row.employee.id
+                return (
+                  <li key={row.employee.id}>
+                    <button
+                      type="button"
+                      disabled={!row.can_thank}
+                      onClick={() => setSelected(row)}
+                      className={`flex w-full items-center gap-2 rounded-control border px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60 ${
+                        active ? 'border-brand bg-brand-soft' : 'border-line hover:bg-canvas'
+                      }`}
+                    >
+                      <Avatar name={row.employee.fio} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{row.employee.fio}</span>
+                        <span className="block truncate text-xs text-muted">
+                          {row.employee.position ?? row.employee.department} · заявка № {row.ticket_number ?? row.ticket_id}
+                        </span>
+                        <span className="block truncate text-xs text-muted">{row.ticket_title}</span>
+                        {!row.can_thank && row.blocked_message ? (
+                          <span className="mt-0.5 block text-[11px] text-[#B45309]">{row.blocked_message}</span>
+                        ) : null}
+                      </span>
+                      {active ? <span className="shrink-0 text-xs font-medium text-brand">выбран</span> : null}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
           )}
         </div>
       ) : null}
@@ -284,7 +286,7 @@ function NewThanks({
 
       <button
         type="submit"
-        disabled={pending || !currentReason || text.trim().length < minChars || (!recipient && !ticketId && !coffeePairId)}
+        disabled={pending || !currentReason || text.trim().length < minChars || (!effective && !coffeePairId)}
         className="h-10 self-start rounded-control bg-brand px-4 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
       >
         {pending ? 'Отправляем…' : 'Отправить благодарность'}

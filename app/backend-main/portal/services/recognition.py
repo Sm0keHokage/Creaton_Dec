@@ -25,7 +25,14 @@ from portal.models import (
     Ticket,
     UserSettings,
 )
-from portal.schemas.recognition import EmployeeShort, HrThanksOut, ReasonOut, ThanksCheckOut, ThanksOut
+from portal.schemas.recognition import (
+    EmployeeShort,
+    HrThanksOut,
+    ReasonOut,
+    ThanksCheckOut,
+    ThanksOut,
+    ThanksRecipientOut,
+)
 from portal.services.notifications import notify, send_pending_push
 
 log = logging.getLogger(__name__)
@@ -100,6 +107,44 @@ def employee_short(e: Employee) -> EmployeeShort:
         site=e.site,
         business_unit=e.business_unit,
     )
+
+
+async def ticket_recipients(session: AsyncSession, user: CurrentUser) -> list[ThanksRecipientOut]:
+    """Люди, которые выполнили заявки сотрудника: выбор получателя без поиска по всей компании."""
+    tickets = (
+        await session.scalars(
+            select(Ticket)
+            .where(
+                Ticket.employee_id == user.id,
+                Ticket.executor_id.is_not(None),
+                Ticket.status.in_(("done", "closed")),
+            )
+            .order_by(Ticket.closed_at.desc().nullslast(), Ticket.updated_at.desc(), Ticket.id.desc())
+        )
+    ).all()
+    departments = await department_map(session)
+    seen: set[int] = set()
+    result: list[ThanksRecipientOut] = []
+    for ticket in tickets:
+        if ticket.executor_id is None or ticket.executor_id in seen:
+            continue
+        executor = await session.get(Employee, ticket.executor_id)
+        if executor is None or not executor.is_active:
+            continue
+        seen.add(executor.id)
+        blocked = blocked_message(user.employee, executor, departments)
+        result.append(
+            ThanksRecipientOut(
+                employee=employee_short(executor),
+                ticket_id=ticket.id,
+                ticket_number=ticket.number,
+                ticket_title=ticket.service.name if ticket.service else (ticket.query_text or "Заявка"),
+                closed_at=ticket.closed_at,
+                can_thank=blocked is None,
+                blocked_message=blocked,
+            )
+        )
+    return result
 
 
 def department_roots(parents: dict[int, int | None], level: int) -> dict[int, int]:

@@ -32,6 +32,7 @@ from portal.schemas.recognition import (
     ThanksCreate,
     ThanksOut,
     ThanksReasonsOut,
+    ThanksRecipientOut,
     ThanksUpdate,
 )
 from portal.services import leaders
@@ -135,6 +136,18 @@ async def reasons(user: CurrentUser = Depends(get_current_user)):
         manager_reason=ReasonOut(code=svc.MANAGER_REASON[0], label=svc.MANAGER_REASON[1]),
         min_chars=get_settings().thanks_min_chars,
     )
+
+
+@router.get(
+    "/thanks/recipients",
+    response_model=list[ThanksRecipientOut],
+    summary="Кого можно поблагодарить: исполнители выполненных заявок сотрудника",
+)
+async def recipients(
+    user: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await svc.ticket_recipients(session, user)
 
 
 @router.get("/feed", response_model=Page[ThanksOut], summary="Лента признания")

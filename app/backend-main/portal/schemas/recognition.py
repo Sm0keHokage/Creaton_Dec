@@ -32,6 +32,16 @@ class Flag(ApiModel):
     label: str
 
 
+class ThanksRecipientOut(ApiModel):
+    employee: EmployeeShort
+    ticket_id: int
+    ticket_number: str | None = None
+    ticket_title: str
+    closed_at: datetime | None = None
+    can_thank: bool
+    blocked_message: str | None = None
+
+
 class ThanksOut(ApiModel):
     id: int
     sender: EmployeeShort
