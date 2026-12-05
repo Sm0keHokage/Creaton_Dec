@@ -59,6 +59,20 @@ jobs:
             -e "ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
             ./ "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
 
+      # .env стенда хранится целиком в секрете ENV_FILE; без секрета deploy.sh создаёт его сам
+      - name: Write .env
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          if [ -z "$ENV_FILE" ]; then
+            echo "ENV_FILE secret is not set, keeping .env on the server"
+            exit 0
+          fi
+          printf '%s\n' "$ENV_FILE" | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$SSH_USER@$SSH_HOST" "umask 077 && cat > '$DEPLOY_PATH/.env'"
+
       - name: Run deploy.sh
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}

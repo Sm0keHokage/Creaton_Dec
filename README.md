@@ -66,9 +66,13 @@ docker compose up -d --build
   (pytest), фронтенд (lint, build), сборка всех образов из общего compose.
 - `deploy-dev.yml` - на push в `dev`: те же проверки, затем rsync в `/srv/creaton_dec` и `deploy.sh`.
   Ручной запуск может пропустить проверки.
-- `deploy.sh` (пользователь `deploy`, группа `docker`): при первом запуске создаёт `.env` со случайными
-  секретами, поднимает `docker compose up -d --build` и ждёт бэкенд, шлюз и фронтенд.
+- `.env` стенда хранится в секрете `ENV_FILE` (всё содержимое файла, формат как в `.env.example`):
+  `deploy-dev.yml` перед `deploy.sh` перезаписывает им `.env` на сервере. Пароли баз (`PORTAL_DB_PASSWORD`,
+  `GATEWAY_DB_PASSWORD`) менять в нём нельзя: Postgres задаёт их только при создании томов.
+- `deploy.sh` (пользователь `deploy`, группа `docker`): если `.env` нет (секрет `ENV_FILE` не задан), при
+  первом запуске создаёт его со случайными секретами; поднимает `docker compose up -d --build` и ждёт бэкенд,
+  шлюз и фронтенд.
 - nginx сервера: `/api/` -> бэкенд, `/` -> фронтенд (пока он не запущен - статическая страница).
   Админка шлюза наружу не открыта: `ssh -L 8100:127.0.0.1:8100 <сервер>`, затем http://localhost:8100/admin/login.
 
-Секреты репозитория: `SSH_HOST`, `SSH_USER`, `SSH_KEY`, `SSH_KNOWN_HOSTS`.
+Секреты репозитория: `SSH_HOST`, `SSH_USER`, `SSH_KEY`, `SSH_KNOWN_HOSTS`, `ENV_FILE`.
