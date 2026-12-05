@@ -1,0 +1,12 @@
+code,name,parent_code,business_unit,is_finance_function
+uh,Уралхим,,UH,false
+uh_fin,Финансовая дирекция,uh,UH,true
+uh_ifrs,Управление МСФО,uh_fin,UH,true
+uh_oco,ОЦО: учёт и отчётность,uh_fin,UH,true
+uh_sales,Коммерческая дирекция,uh,UH,false
+uh_prod,Производство,uh,UH,false
+uh_hr,Отдел кадров (ОРК),uh,UH,false
+uh_it,Служба поддержки ИТ,uh,UH,false
+uh_log,Логистика,uh,UH,false
+nbu,Новая бизнес-единица,,NBU,false
+nbu_eng,Инженерный центр,nbu,NBU,false

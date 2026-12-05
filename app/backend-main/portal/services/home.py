@@ -1,0 +1,170 @@
+"""Главная (ФТ-1) и правила персонализации (ФТ-4). Правила проверяются по порядку."""
+
+from datetime import timedelta
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from portal.config import get_settings
+from portal.models import WAITING_STATUSES, News, Service, Ticket, utcnow
+from portal.schemas.home import (
+    Banner,
+    BannerAction,
+    FrequentItemOut,
+    FrequentOut,
+    HomeResponse,
+    Modules,
+    NewsOut,
+    Onboarding,
+    OnboardingStep,
+)
+from portal.services.catalog import favorite_ids, list_categories
+from portal.services.favorites import frequent, list_favorites
+from portal.services.profile import CurrentUser, get_settings_row
+from portal.services.tickets import to_short
+
+SEARCH_HINT = "Например: не печатает принтер"
+
+ONBOARDING_STEPS = [
+    OnboardingStep(
+        target="search",
+        title="Пишите своими словами",
+        text="Например, «не печатает принтер» или «справка 2-НДФЛ» - портал сам найдёт услугу.",
+    ),
+    OnboardingStep(
+        target="favorites",
+        title="Избранное и частые",
+        text="Нажмите на звезду у услуги, и она появится на главной. Частые заявки подбираются сами.",
+    ),
+    OnboardingStep(
+        target="assistant",
+        title="Не знаете, как назвать услугу?",
+        text="Спросите Помощника: он подберёт услугу и заполнит заявку.",
+    ),
+]
+
+
+async def rule_newbie(session: AsyncSession, user: CurrentUser) -> list[Banner]:
+    if not user.is_newbie():
+        return []
+    return [
+        Banner(
+            key="howto",
+            kind="howto",
+            title="Как подать заявку за 30 секунд",
+            text="Напишите, что случилось, в строке поиска - или спросите Помощника.",
+            action=BannerAction(label="Показать как", kind="onboarding"),
+        )
+    ]
+
+
+async def rule_waiting(session: AsyncSession, user: CurrentUser) -> list[Banner]:
+    tickets = (
+        await session.scalars(
+            select(Ticket)
+            .where(Ticket.employee_id == user.id, Ticket.status.in_(WAITING_STATUSES))
+            .order_by(Ticket.updated_at.desc())
+            .limit(3)
+        )
+    ).all()
+    return [
+        Banner(
+            key=f"waiting:{t.id}",
+            kind="waiting",
+            title=f"Заявка № {t.number} ждёт вашего ответа",
+            text=t.service.name if t.service else t.query_text,
+            action=BannerAction(label="Ответить", url=f"/tickets/{t.id}"),
+            ticket_id=t.id,
+        )
+        for t in tickets
+    ]
+
+
+def times_word(count: int) -> str:
+    """«2 раза», «5 раз», «22 раза»."""
+    return "раза" if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14) else "раз"
+
+
+async def rule_repeated_topic(session: AsyncSession, user: CurrentUser) -> list[Banner]:
+    """2+ заявки одной темы за 3 месяца - предложение добавить услугу в «Избранное»."""
+    since = utcnow() - timedelta(days=92)
+    rows = (
+        await session.execute(
+            select(Ticket.service_id, func.count())
+            .where(Ticket.employee_id == user.id, Ticket.service_id.is_not(None), Ticket.created_at >= since)
+            .group_by(Ticket.service_id)
+            .having(func.count() >= 2)
+            .order_by(func.count().desc())
+        )
+    ).all()
+    favorites = await favorite_ids(session, user.id)
+    banners = []
+    for service_id, count in rows:
+        if service_id in favorites:
+            continue
+        service = await session.get(Service, service_id)
+        if service is None or not service.is_active:
+            continue
+        banners.append(
+            Banner(
+                key=f"topic:{service_id}",
+                kind="topic",
+                title=f"Вы уже {count} {times_word(count)} заказывали «{service.name}»",
+                text="Добавьте услугу в «Избранное», чтобы подавать заявку с главной в один клик.",
+                action=BannerAction(label="Добавить в избранное", kind="add_favorite", service_id=service_id),
+                service_id=service_id,
+            )
+        )
+        break
+    return banners
+
+
+RULES = [rule_newbie, rule_waiting, rule_repeated_topic]
+
+
+async def news_for(session: AsyncSession, user: CurrentUser, limit: int = 5) -> list[NewsOut]:
+    """Новости своей площадки и общие (ФТ-4)."""
+    rows = (
+        await session.scalars(
+            select(News)
+            .where(or_(News.site.is_(None), News.site == user.employee.site))
+            .order_by(News.published_at.desc())
+            .limit(limit)
+        )
+    ).all()
+    return [NewsOut.model_validate(n) for n in rows]
+
+
+async def build_home(session: AsyncSession, user: CurrentUser) -> HomeResponse:
+    settings_row = await get_settings_row(session, user.id)
+    hidden = set(settings_row.hidden_cards or [])
+    banners: list[Banner] = []
+    for rule in RULES:
+        banners.extend(b for b in await rule(session, user) if b.key not in hidden)
+
+    freq = await frequent(session, user)
+    recent = (
+        await session.scalars(
+            select(Ticket).where(Ticket.employee_id == user.id).order_by(Ticket.created_at.desc()).limit(3)
+        )
+    ).all()
+    settings = get_settings()
+    await session.commit()
+    return HomeResponse(
+        search_hint=SEARCH_HINT,
+        favorites=await list_favorites(session, user),
+        frequent=FrequentOut(
+            basis=freq.basis,
+            caption=freq.caption,
+            items=[
+                FrequentItemOut(service=i.service, count=i.count, last_ticket_id=i.last_ticket_id)
+                for i in freq.items
+            ],
+        ),
+        tickets=[to_short(t) for t in recent],
+        categories=await list_categories(session, user),
+        banners=banners,
+        news=await news_for(session, user),
+        onboarding=Onboarding(show=not settings_row.onboarding_done, steps=ONBOARDING_STEPS),
+        modules=Modules(recognition=settings.module_recognition, coffee=settings.module_coffee),
+    )

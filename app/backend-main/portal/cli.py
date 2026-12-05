@@ -1,0 +1,144 @@
+"""Команды обслуживания: python -m portal.cli <команда>.
+
+bootstrap          миграции и (при DEMO_SEED=true) демо-данные, если БД пустая
+migrate            alembic upgrade head
+seed [--reset]     каталог, сотрудники, дерево Помощника, новости, демо-заявки
+import-catalog     только каталог из data/catalog/catalog_2025.xlsx
+import-employees   только оргструктура из OrgSource (CSV)
+popularity         пересчёт популярности
+sync-tickets       забрать изменения статусов из Итилиума
+export-openapi     записать openapi.json
+"""
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+
+from portal.config import BASE_DIR, get_settings
+from portal.db import dispose_engine, session_factory
+from portal.logging_setup import setup_logging
+
+
+def migrate() -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    config = Config(str(BASE_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BASE_DIR / "migrations"))
+    command.upgrade(config, "head")
+
+
+async def seed(reset: bool = False) -> dict:
+    from portal.integrations.orgsource import get_org_source
+    from portal.seed.importers import (
+        import_bot_tree,
+        import_catalog,
+        import_news,
+        reset_demo,
+        seed_demo_activity,
+    )
+    from portal.services.org import sync_org
+    from portal.services.stats import recompute_popularity
+
+    settings = get_settings()
+    report: dict = {}
+    async with session_factory()() as session:
+        if reset:
+            await reset_demo(session)
+        report["org"] = await sync_org(session, get_org_source())
+        report["catalog"] = await import_catalog(session, settings.catalog_xlsx)
+        report["bot_nodes"] = await import_bot_tree(session)
+        report["news"] = await import_news(session)
+        report["demo_tickets"] = await seed_demo_activity(session)
+        report["popularity"] = await recompute_popularity(session)
+    return report
+
+
+async def _is_empty() -> bool:
+    from portal.seed.importers import is_empty
+
+    async with session_factory()() as session:
+        return await is_empty(session)
+
+
+async def _run_async(coro):
+    try:
+        return await coro
+    finally:
+        await dispose_engine()
+        from portal.redis_client import close_redis
+
+        await close_redis()
+
+
+def _print(data) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
+
+
+def main(argv: list[str] | None = None) -> int:
+    settings = get_settings()
+    setup_logging(settings.log_level, settings.log_json)
+    parser = argparse.ArgumentParser(prog="portal.cli")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("bootstrap")
+    sub.add_parser("migrate")
+    seed_parser = sub.add_parser("seed")
+    seed_parser.add_argument("--reset", action="store_true", help="очистить заявки, журналы и избранное")
+    sub.add_parser("import-catalog")
+    sub.add_parser("import-employees")
+    sub.add_parser("popularity")
+    sub.add_parser("sync-tickets")
+    openapi_parser = sub.add_parser("export-openapi")
+    openapi_parser.add_argument("--out", default=str(BASE_DIR / "openapi.json"))
+    args = parser.parse_args(argv)
+
+    if args.command == "migrate":
+        migrate()
+    elif args.command == "bootstrap":
+        migrate()
+        if os.environ.get("DEMO_SEED", "false").lower() == "true" and asyncio.run(_run_async(_is_empty())):
+            _print(asyncio.run(_run_async(seed())))
+    elif args.command == "seed":
+        _print(asyncio.run(_run_async(seed(reset=args.reset))))
+    elif args.command == "import-catalog":
+        from portal.seed.importers import import_catalog
+
+        async def run():
+            async with session_factory()() as session:
+                return await import_catalog(session, settings.catalog_xlsx)
+
+        _print(asyncio.run(_run_async(run())))
+    elif args.command == "import-employees":
+        from portal.integrations.orgsource import get_org_source
+        from portal.services.org import sync_org
+
+        async def run():
+            async with session_factory()() as session:
+                return await sync_org(session, get_org_source())
+
+        _print(asyncio.run(_run_async(run())))
+    elif args.command == "popularity":
+        from portal.services.stats import recompute_popularity
+
+        async def run():
+            async with session_factory()() as session:
+                return await recompute_popularity(session)
+
+        _print(asyncio.run(_run_async(run())))
+    elif args.command == "sync-tickets":
+        from portal.jobs.scheduler import sync_ticket_statuses
+
+        _print({"updated": asyncio.run(_run_async(sync_ticket_statuses()))})
+    elif args.command == "export-openapi":
+        from portal.main import app
+
+        Path(args.out).write_text(json.dumps(app.openapi(), ensure_ascii=False, indent=2), encoding="utf-8")
+        print(args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
