@@ -651,6 +651,7 @@ def dialog_text(history: list[dict[str, str]], extra: str | None = None) -> str:
             merged.append(line)
     return "\n".join(merged).strip()
 
+
 async def feedback(
     session: AsyncSession,
     user: CurrentUser,
