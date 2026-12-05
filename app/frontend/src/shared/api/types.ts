@@ -156,6 +156,16 @@ export type HomeBanner = {
   service_id: number | null
 }
 
+export type SecondaryCard = {
+  key: string
+  kind: string
+  title: string
+  text: string | null
+  collapsed: boolean
+  hideable: boolean
+  action: BannerAction | null
+}
+
 export type HomeResponse = {
   search_hint: string
   favorites: ServiceCard[]
@@ -170,6 +180,7 @@ export type HomeResponse = {
   news: { id: number; title: string; body: string; site: string | null; url: string | null; published_at: string }[]
   onboarding: { show: boolean; steps: { target: string; title: string; text: string }[] }
   modules: Modules
+  secondary?: SecondaryCard[]
 }
 
 export type SearchResponse = {
@@ -221,6 +232,59 @@ export type BotReply = {
 export type HistoryItem = { role: 'user' | 'bot'; text: string }
 
 export type TicketCreated = { ticket: Ticket; message: string }
+
+export type CoffeeProfile = {
+  enabled: boolean
+  frequency: string
+  format: string
+  interests: string[]
+  paused_until: string | null
+  visibility: string
+  channel: string
+  new_acquaintances: number
+}
+
+export type CoffeePartner = {
+  id: number
+  fio: string
+  position: string | null
+  department: string | null
+  site: string | null
+  business_unit: string
+  interests: string[]
+}
+
+export type CoffeePair = {
+  id: number
+  period: string
+  status: string
+  status_label: string
+  format: string
+  partner: CoffeePartner
+  meeting_at: string | null
+  proposed_by_me: boolean
+  can_message: boolean
+  ask_met: boolean
+  my_answer: boolean | null
+  can_thank: boolean
+  messages: number
+}
+
+export type CoffeeCurrent = {
+  enabled: boolean
+  paused: boolean
+  pair: CoffeePair | null
+  new_acquaintances: number
+  hint: string
+}
+
+export type CoffeeMessage = {
+  id: number
+  sender_id: number
+  mine: boolean
+  text: string
+  created_at: string
+}
 
 export type RepeatPrefill = {
   service: ServiceDetail

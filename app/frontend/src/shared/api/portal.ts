@@ -5,6 +5,10 @@ import type {
   CategoryServices,
   DemoPersona,
   HistoryItem,
+  CoffeeCurrent,
+  CoffeeMessage,
+  CoffeePair,
+  CoffeeProfile,
   HomeResponse,
   Me,
   NotificationPage,
@@ -47,6 +51,57 @@ export function home() {
   return api<HomeResponse>('/home', { cache: 'no-store' })
 }
 
+export function coffeeProfile() {
+  return api<CoffeeProfile>('/coffee/profile', { cache: 'no-store' })
+}
+
+export function updateCoffeeProfile(body: {
+  enabled: boolean
+  frequency: string
+  format: string
+  interests: string[]
+  paused_until: string | null
+  visibility: string
+  channel: string
+}) {
+  return api<CoffeeProfile>('/coffee/profile', { method: 'PUT', body: JSON.stringify(body) })
+}
+
+export function coffeeCurrent() {
+  return api<CoffeeCurrent>('/coffee/current', { cache: 'no-store' })
+}
+
+export function proposeCoffeeTime(pairId: number, meetingAt: string) {
+  return api<CoffeePair>(`/coffee/${pairId}/propose-time`, {
+    method: 'POST',
+    body: JSON.stringify({ meeting_at: meetingAt }),
+  })
+}
+
+export function markCoffeeMet(pairId: number, met: boolean) {
+  return api<CoffeePair>(`/coffee/${pairId}/met`, { method: 'POST', body: JSON.stringify({ met }) })
+}
+
+export function skipCoffee(pairId: number) {
+  return api<CoffeePair>(`/coffee/${pairId}/skip`, { method: 'POST' })
+}
+
+export function complainCoffee(pairId: number, text: string) {
+  return api<{ ok: boolean }>(`/coffee/${pairId}/complain`, { method: 'POST', body: JSON.stringify({ text }) })
+}
+
+export function coffeeMessages(pairId: number) {
+  return api<CoffeeMessage[]>(`/coffee/${pairId}/messages`, { cache: 'no-store' })
+}
+
+export function sendCoffeeMessage(pairId: number, text: string) {
+  return api<CoffeeMessage>(`/coffee/${pairId}/messages`, { method: 'POST', body: JSON.stringify({ text }) })
+}
+
+export function patchNotificationSettings(prefs: Record<string, boolean>) {
+  return api<Me>('/me/notification-settings', { method: 'PATCH', body: JSON.stringify({ prefs }) })
+}
+
 export function categories() {
   return api<Category[]>('/categories')
 }
@@ -65,6 +120,13 @@ export function addFavorite(serviceId: number) {
 
 export function removeFavorite(serviceId: number) {
   return api<ServiceCard[]>(`/favorites/${serviceId}`, { method: 'DELETE' })
+}
+
+export function reorderFavorites(serviceIds: number[]) {
+  return api<ServiceCard[]>('/favorites/order', {
+    method: 'PUT',
+    body: JSON.stringify({ service_ids: serviceIds }),
+  })
 }
 
 export function search(q: string, sort: 'relevance' | 'popular' = 'relevance') {
