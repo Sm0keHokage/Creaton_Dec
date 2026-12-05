@@ -599,6 +599,12 @@ def _is_menu_line(value: str) -> bool:
     return key in MENU_TEXTS or key.startswith("источник:")
 
 
+def ticket_title(text: str) -> str:
+    """Первая строка заявки: без переносов, с заглавной буквы."""
+    compact = " ".join(text.split())[:120]
+    return compact[:1].upper() + compact[1:] if compact else compact
+
+
 def dialog_text(history: list[dict[str, str]], extra: str | None = None) -> str:
     """Только содержательные реплики сотрудника: без кнопок меню, приветствий и повторов.
 
@@ -676,7 +682,7 @@ async def free_form_from_dialog(
     compact = " ".join(body.split())
     if len(compact) < 3:
         return BotReply(messages=[BotMessage(text="Опишите, пожалуйста, что случилось.")])
-    title = compact[:120]
+    title = ticket_title(compact)
     ticket = await create_free_form(
         session,
         user,
@@ -709,7 +715,7 @@ async def operator(
     await log_event(session, user, "operator", {"messages": len(history)})
     await session.commit()
     body = dialog_text(history, text) or "Сотрудник позвал оператора из Помощника"
-    title = " ".join(body.split())[:120]
+    title = ticket_title(body)
     ticket = await create_free_form(
         session,
         user,
