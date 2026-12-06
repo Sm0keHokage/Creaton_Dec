@@ -38,6 +38,9 @@ import { useAssistant } from '@/features/assistant/model.ts'
 import { givenName, useSession } from '@/features/session/model.ts'
 import { CategoryGlyph } from './glyphs.tsx'
 
+// Карточки второй колонки, которые сотрудник может скрыть крестиком и вернуть обратно
+const HIDEABLE_CARDS: Record<string, string> = { recognition: 'Благодарности', coffee: 'Кофе с коллегой' }
+
 const favoriteLimit = 8
 const categoriesOnHome = ['finance', 'access', 'systems', 'tech', 'hr', 'office']
 
@@ -172,7 +175,8 @@ export function HomePage() {
 
   const suggestions = query.trim().length >= 2 ? hints : null
   const currentStep = data?.onboarding.steps[step ?? -1]
-  const showSide = (data?.secondary?.length ?? 0) > 0 || (data?.news?.length ?? 0) > 0
+  const hiddenSide = Object.keys(HIDEABLE_CARDS).filter((key) => me?.settings.hidden_cards.includes(key))
+  const showSide = (data?.secondary?.length ?? 0) > 0 || (data?.news?.length ?? 0) > 0 || hiddenSide.length > 0
   const chips = (
     data
       ? data.frequent.items.length > 0
@@ -222,6 +226,14 @@ export function HomePage() {
     const next = await patchSettings({ hidden_cards: [...me.settings.hidden_cards, key] })
     setMe(next)
     setData((current) => (current ? { ...current, secondary: (current.secondary ?? []).filter((item) => item.key !== key) } : current))
+  }
+
+  async function showHiddenCards() {
+    if (!me) return
+    const next = await patchSettings({ hidden_cards: me.settings.hidden_cards.filter((key) => !(key in HIDEABLE_CARDS)) })
+    setMe(next)
+    const fresh = await home()
+    setData(fresh)
   }
 
   async function finishOnboarding() {
@@ -306,7 +318,16 @@ export function HomePage() {
           </div>
         </div>
 
-        {showSide ? <SideColumn cards={data.secondary ?? []} news={data.news} site={me.site} onHide={hideCard} /> : null}
+        {showSide ? (
+          <SideColumn
+            cards={data.secondary ?? []}
+            news={data.news}
+            site={me.site}
+            onHide={hideCard}
+            hidden={hiddenSide.map((key) => HIDEABLE_CARDS[key])}
+            onShowHidden={() => void showHiddenCards()}
+          />
+        ) : null}
       </div>
 
       {currentStep && step !== null ? (
@@ -486,11 +507,15 @@ function SideColumn({
   news,
   site,
   onHide,
+  hidden,
+  onShowHidden,
 }: {
   cards: SecondaryCard[]
   news: HomeResponse['news']
   site: string | null
   onHide: (key: string) => void
+  hidden: string[]
+  onShowHidden: () => void
 }) {
   const order: Record<string, number> = { team: 0, recognition: 1, coffee: 2 }
   const sorted = [...cards].sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9))
@@ -503,6 +528,17 @@ function SideColumn({
         return <FoldCard key={card.key} title={card.title} text={card.text ?? ''} icon={<Heart className="size-4 text-brand" />} />
       })}
       <NewsCard items={news} site={site} />
+      {hidden.length > 0 ? (
+        <button
+          type="button"
+          onClick={onShowHidden}
+          className="flex items-start gap-2 self-start rounded-card px-3 py-1.5 text-left text-[14px] text-muted hover:bg-canvas hover:text-brand"
+          title="Вернуть скрытые блоки на главную"
+        >
+          <RotateCcw className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          Показать скрытые: {hidden.map((title) => `«${title}»`).join(', ')}
+        </button>
+      ) : null}
     </div>
   )
 }
